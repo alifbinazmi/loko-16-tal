@@ -5215,6 +5215,25 @@ function wireDailyStatusNav() {
   if (fillInactive) fillInactive.addEventListener('click', openInactiveRangeModal);
 }
 const FLEET_STATUS_FLAG_TAG = { '': 'FT', notfit: 'Not Fit', overhaul: 'Overdue Overhaul', notfit_overhaul: 'Not Fit + Overdue Overhaul' };
+// Scoped to the status report only: look back for this asset's most recent explicit
+// (non-blank) Daily Status entry at or before dateStr, ignoring any blank days in between.
+function mostRecentExplicitDailyValue(asset, dateStr) {
+  const prefix = `${asset}|`;
+  let bestDate = null, bestVal = '';
+  Object.keys(DATA.dailyStatus).forEach(k => {
+    if (!k.startsWith(prefix)) return;
+    const d = k.slice(prefix.length);
+    if (d > dateStr) return;
+    const v = (DATA.dailyStatus[k] || '').trim();
+    if (!v) return;
+    if (!bestDate || d > bestDate) { bestDate = d; bestVal = v; }
+  });
+  return bestVal;
+}
+function effectiveStatusForReport(asset, dateStr) {
+  const direct = effectiveDailyValue(asset, dateStr); // explicit cell, or INACTIVE via range/carry
+  return direct || mostRecentExplicitDailyValue(asset, dateStr);
+}
 function generateFleetStatusReport() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const now = new Date();
@@ -5227,7 +5246,7 @@ function generateFleetStatusReport() {
   DATA.locoPerf.forEach(loco => {
     const prefix = locoClassPrefix(loco);
     if (!perClass[prefix]) return;
-    const bucket = classifyDailyValue(effectiveDailyValue(loco.asset, reportDate));
+    const bucket = classifyDailyValue(effectiveStatusForReport(loco.asset, reportDate));
     (bucket === 'inactive' ? perClass[prefix].inactive : perClass[prefix].active).push({ loco, bucket });
   });
   classOrder.forEach(p => { perClass[p].active.sort((a, b) => a.loco.asset - b.loco.asset); perClass[p].inactive.sort((a, b) => a.loco.asset - b.loco.asset); });
