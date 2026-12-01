@@ -1954,6 +1954,7 @@ function matchesSearch(record, fields) {
 const NAV = [
   { id: 'dashboard', label: 'Overview', icon: 'dashboard', subtitle: 'Fleet-wide maintenance overview' },
   { id: 'dailyStatus', label: 'Daily Status', icon: 'calendar', subtitle: 'Daily locomotive roster &mdash; click any cell to fill in that day&rsquo;s status' },
+  { id: 'fleetStatusReport', label: 'WhatsApp Status', icon: 'calendar', subtitle: 'Daily fleet status message, ready to copy and send' },
   { id: 'reliability', label: 'Reliability', icon: 'reliability', subtitle: 'MKBF reliability vs KPI target and locomotive performance ranking' },
   { id: 'availability', label: 'Availability', icon: 'gauge', subtitle: 'Fleet availability (avg locomotives operational/day) vs KPI target, by month' },
   { id: 'masterplan', label: 'PE Plan 2026', icon: 'calendar', subtitle: 'Periodic Examination (PE) plan vs actual, and next-due schedule per locomotive' },
@@ -2107,7 +2108,7 @@ function renderTopbarActions() {
     : currentView === 'incidents' ? `<button class="btn" id="incidentExportBtn">Export to Excel</button>`
     : currentView === 'langgar' ? `<button class="btn" id="langgarExportBtn">Export to Excel</button>`
     : '';
-  if (currentView === 'subsystem' || currentView === 'reliability' || currentView === 'availability' || currentView === 'dailyStatus' || currentView === 'masterplan' || currentView === 'peAnnualPlan2026') { el.innerHTML = ''; return; }
+  if (currentView === 'subsystem' || currentView === 'reliability' || currentView === 'availability' || currentView === 'dailyStatus' || currentView === 'masterplan' || currentView === 'peAnnualPlan2026' || currentView === 'fleetStatusReport') { el.innerHTML = ''; return; }
   const labelMap = { failures: 'Unscheduled Report', incidents: '16-TAL Incident', langgar: '16-TAL Accident' };
   const activeFilterCount = ['failures','failuresCwbg','peUsw','incidents','langgar'].includes(currentView) ? countActiveFilters(currentView) : 0;
   el.innerHTML = `
@@ -5212,14 +5213,13 @@ function wireDailyStatusNav() {
   if (today) today.addEventListener('click', () => { dailyStatusMonth = todayMonthKey(); renderDailyStatus(); });
   const fillInactive = document.getElementById('dsFillInactive');
   if (fillInactive) fillInactive.addEventListener('click', openInactiveRangeModal);
-  const copyStatusReportBtn = document.getElementById('dsCopyStatusReportBtn');
-  if (copyStatusReportBtn) copyStatusReportBtn.addEventListener('click', openFleetStatusReportModal);
 }
 const FLEET_STATUS_FLAG_TAG = { '': 'FT', notfit: 'Not Fit', overhaul: 'Overdue Overhaul', notfit_overhaul: 'Not Fit + Overdue Overhaul' };
 function generateFleetStatusReport() {
-  const today = todayDateStr();
+  const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const now = new Date();
-  const dateLabel = `${now.getDate()}/${now.getMonth() + 1}/${String(now.getFullYear()).slice(-2)}`;
+  const [ry, rm, rd] = reportDate.split('-').map(Number);
+  const dateLabel = `${rd}/${rm}/${String(ry).slice(-2)}`;
   const timeLabel = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
   const classOrder = ['19', '23', '24', '25'];
   const perClass = {};
@@ -5227,15 +5227,15 @@ function generateFleetStatusReport() {
   DATA.locoPerf.forEach(loco => {
     const prefix = locoClassPrefix(loco);
     if (!perClass[prefix]) return;
-    const isInactive = effectiveDailyValue(loco.asset, today) === 'INACTIVE';
-    (isInactive ? perClass[prefix].inactive : perClass[prefix].active).push(loco);
+    const bucket = classifyDailyValue(effectiveDailyValue(loco.asset, reportDate));
+    (bucket === 'inactive' ? perClass[prefix].inactive : perClass[prefix].active).push({ loco, bucket });
   });
-  classOrder.forEach(p => { perClass[p].active.sort((a, b) => a.asset - b.asset); perClass[p].inactive.sort((a, b) => a.asset - b.asset); });
+  classOrder.forEach(p => { perClass[p].active.sort((a, b) => a.loco.asset - b.loco.asset); perClass[p].inactive.sort((a, b) => a.loco.asset - b.loco.asset); });
 
   const classStats = {};
   classOrder.forEach(p => {
     const list = perClass[p].active;
-    const available = list.filter(loco => isAvailableStatusValue(effectiveDailyValue(loco.asset, today), p, true)).length;
+    const available = list.filter(e => e.bucket && e.bucket !== 'maintenance').length;
     classStats[p] = { available, max: list.length };
   });
   const exclMax = ['23', '24', '25'].reduce((s, p) => s + classStats[p].max, 0);
@@ -5250,12 +5250,13 @@ function generateFleetStatusReport() {
 
   classOrder.forEach(p => {
     lines.push('', '', `${p} CLASS`, '');
-    perClass[p].active.forEach((loco, i) => {
+    perClass[p].active.forEach(({ loco, bucket }, i) => {
       const rec = DATA.assetFlags[loco.asset];
       const flag = rec ? (rec.flag === 'note' ? 'overhaul' : (rec.flag || '')) : '';
       const tag = FLEET_STATUS_FLAG_TAG[flag] || 'FT';
-      const checkbox = rec && rec.lastOverhaul ? '☑️ ' : '';
-      const available = isAvailableStatusValue(effectiveDailyValue(loco.asset, today), p, true);
+      const stillInOverhaulPeriod = !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
+      const checkbox = stillInOverhaulPeriod ? '☑️ ' : '';
+      const available = bucket && bucket !== 'maintenance';
       const noteLines = (rec && rec.note ? rec.note : '').split('\n');
       let line = `${i + 1}) ${checkbox}${loco.asset} (${tag}) ${available ? '✅' : '❌'}`;
       if (!available && noteLines[0]) line += ' ' + noteLines[0];
@@ -5265,7 +5266,7 @@ function generateFleetStatusReport() {
     });
   });
 
-  const inactiveList = classOrder.flatMap(p => perClass[p].inactive).sort((a, b) => a.asset - b.asset);
+  const inactiveList = classOrder.flatMap(p => perClass[p].inactive.map(e => e.loco)).sort((a, b) => a.asset - b.asset);
   if (inactiveList.length) {
     lines.push('______________________________', '', 'INACTIVE ASSET', '');
     inactiveList.forEach((loco, i) => {
@@ -5277,7 +5278,7 @@ function generateFleetStatusReport() {
   }
 
   lines.push('______________________________', 'Legend:-',
-    '☑️ - Has completed overhaul before', 'FT - Full Tonnage',
+    '☑️ - Still within overhaul period (not yet due)', 'FT - Full Tonnage',
     '✅ - Available today', '❌ - Not available today', 'ETR - Estimate To Release');
   return lines.join('\n');
 }
@@ -6708,7 +6709,6 @@ function renderDailyStatus() {
           <button class="btn btn-ghost" id="dsNextMonth">Next &rsaquo;</button>
           <button class="btn btn-ghost" id="dsToday" style="font-size:11px;">Jump to ${monthLabelLong(todayMonthKey())}</button>
           <button class="btn btn-ghost" id="dsFillInactive" style="font-size:11px;">Set Asset Inactive</button>
-          <button class="btn btn-ghost" id="dsCopyStatusReportBtn" style="font-size:11px;">Copy Status Report</button>
         </div>
         <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
           <div class="dim" style="font-size:11px;"><span id="dsFilledCount">${monthFilled}</span> of ${DATA.locoPerf.length * nDays} cells filled this month</div>
@@ -7169,6 +7169,7 @@ function renderContent() {
   else if (currentView === 'availability') renderAvailability();
   else if (currentView === 'reliability') renderReliability();
   else if (currentView === 'dailyStatus') renderDailyStatus();
+  else if (currentView === 'fleetStatusReport') renderFleetStatusReport();
   else if (currentView === 'masterplan') renderMasterplan();
   else if (currentView === 'peAnnualPlan2026') renderPeAnnualPlan2026();
   else if (currentView === 'project16tal') renderProject16Tal();
@@ -7281,28 +7282,19 @@ async function markInactiveAssetActiveNow() {
   renderContent();
   toast(`Asset ${asset} marked active now`);
 }
-function openFleetStatusReportModal() {
-  const modal = document.getElementById('modal');
-  modal.innerHTML = `
-    <div class="modal-head">
-      <h2>Fleet Status Report</h2>
-      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
-    </div>
-    <div class="modal-body">
-      <div class="field full">
-        <label>Review/edit, then copy — down-unit depot &amp; findings come from each asset's Note field</label>
-        <textarea id="fleetStatusReportText" style="min-height:420px;font-family:var(--mono);font-size:12px;white-space:pre;">${esc(generateFleetStatusReport())}</textarea>
+function renderFleetStatusReport() {
+  document.getElementById('content').innerHTML = `
+    <div class="panel" style="margin-bottom:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div style="font-weight:700;font-size:14px;">Daily Fleet Status Report</div>
+        <button class="btn btn-primary" id="fleetStatusReportCopyBtn">${ICONS.check}Copy to Clipboard</button>
       </div>
+      <div class="row-count">Built from the Daily Fleet Deployment Summary for the latest date with data. Down-unit depot/findings/ETR text comes from that asset's Note field in the Daily Status popup (first line = depot, remaining lines = findings/ETR) — edit below before copying if anything needs fixing.</div>
     </div>
-    <div class="modal-foot">
-      <button class="btn btn-ghost" id="modalCancelBtn">Close</button>
-      <button class="btn btn-primary" id="fleetStatusReportCopyBtn">${ICONS.check}Copy to Clipboard</button>
+    <div class="panel">
+      <textarea id="fleetStatusReportText" style="width:100%;box-sizing:border-box;min-height:560px;font-family:var(--mono);font-size:12px;white-space:pre;border:1px solid var(--border);border-radius:6px;background:var(--panel-2);color:var(--text);padding:12px;">${esc(generateFleetStatusReport())}</textarea>
     </div>
   `;
-  document.getElementById('modalBackdrop').classList.add('open');
-  document.getElementById('modalBackdrop').scrollTop = 0;
-  document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
-  document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
   document.getElementById('fleetStatusReportCopyBtn').addEventListener('click', async () => {
     const text = document.getElementById('fleetStatusReportText').value;
     try {
