@@ -5215,10 +5215,10 @@ function wireDailyStatusNav() {
   const copyStatusReportBtn = document.getElementById('dsCopyStatusReportBtn');
   if (copyStatusReportBtn) copyStatusReportBtn.addEventListener('click', openFleetStatusReportModal);
 }
-const FLEET_STATUS_FLAG_TAG = { '': 'FT', notfit: 'Not Fit', overhaul: 'Overdue Overhaul', notfit_overhaul: 'Not Fit + Overdue Overhaul' };
+const FLEET_STATUS_FLAG_TAG = { '': 'FT', notfit: 'Not Fit', overhaul: '', notfit_overhaul: 'Not Fit' };
 // Scoped to the status report only: look back for this asset's most recent explicit
 // (non-blank) Daily Status entry at or before dateStr, ignoring any blank days in between.
-function mostRecentExplicitDailyValue(asset, dateStr) {
+function mostRecentExplicitDailyEntry(asset, dateStr) {
   const prefix = `${asset}|`;
   let bestDate = null, bestVal = '';
   Object.keys(DATA.dailyStatus).forEach(k => {
@@ -5229,11 +5229,12 @@ function mostRecentExplicitDailyValue(asset, dateStr) {
     if (!v) return;
     if (!bestDate || d > bestDate) { bestDate = d; bestVal = v; }
   });
-  return bestVal;
+  return { date: bestDate, value: bestVal };
 }
 function effectiveStatusForReport(asset, dateStr) {
   const direct = effectiveDailyValue(asset, dateStr); // explicit cell, or INACTIVE via range/carry
-  return direct || mostRecentExplicitDailyValue(asset, dateStr);
+  if (direct) return { date: dateStr, value: direct };
+  return mostRecentExplicitDailyEntry(asset, dateStr); // {date: null, value: ''} if no history at all
 }
 function generateFleetStatusReport() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
@@ -5247,8 +5248,9 @@ function generateFleetStatusReport() {
   DATA.locoPerf.forEach(loco => {
     const prefix = locoClassPrefix(loco);
     if (!perClass[prefix]) return;
-    const bucket = classifyDailyValue(effectiveStatusForReport(loco.asset, reportDate));
-    (bucket === 'inactive' ? perClass[prefix].inactive : perClass[prefix].active).push({ loco, bucket });
+    const status = effectiveStatusForReport(loco.asset, reportDate);
+    const bucket = classifyDailyValue(status.value);
+    (bucket === 'inactive' ? perClass[prefix].inactive : perClass[prefix].active).push({ loco, bucket, status });
   });
   classOrder.forEach(p => { perClass[p].active.sort((a, b) => a.loco.asset - b.loco.asset); perClass[p].inactive.sort((a, b) => a.loco.asset - b.loco.asset); });
 
@@ -5270,18 +5272,24 @@ function generateFleetStatusReport() {
 
   classOrder.forEach(p => {
     lines.push('', '', `${p} CLASS`, '');
-    perClass[p].active.forEach(({ loco, bucket }, i) => {
+    perClass[p].active.forEach(({ loco, bucket, status }, i) => {
       const rec = DATA.assetFlags[loco.asset];
       const flag = rec ? (rec.flag === 'note' ? 'overhaul' : (rec.flag || '')) : '';
-      const tag = FLEET_STATUS_FLAG_TAG[flag] || 'FT';
+      const tag = FLEET_STATUS_FLAG_TAG[flag];
       const stillInOverhaulPeriod = !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
       const checkbox = stillInOverhaulPeriod ? '☑️ ' : '';
       const available = bucket && bucket !== 'maintenance';
-      const noteLines = (rec && rec.note ? rec.note : '').split('\n');
-      let line = `${i + 1}) ${checkbox}${loco.asset} (${tag}) ${available ? '✅' : '❌'}`;
-      if (!available && noteLines[0]) line += ' ' + noteLines[0];
-      lines.push(line);
-      if (!available) noteLines.slice(1).forEach(l => lines.push(l));
+      let line = `${i + 1}) ${checkbox}${loco.asset}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
+      if (!available) {
+        const overrideKey = `${loco.asset}|${status.date}`;
+        const carryNote = [1, 3].includes(maintenancePriority(status.value)) ? DATA.dsMaintenanceNotes[loco.asset] : null;
+        const displayLabel = DATA.dsLabelOverrides[overrideKey] || carryNote || labelForDailyValue(status.value);
+        if (displayLabel) line += ' ' + displayLabel;
+        lines.push(line);
+        (rec && rec.note ? rec.note.split('\n') : []).forEach(l => lines.push(l));
+      } else {
+        lines.push(line);
+      }
       lines.push('');
     });
   });
