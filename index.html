@@ -5236,6 +5236,15 @@ function effectiveStatusForReport(asset, dateStr) {
   if (direct) return { date: dateStr, value: direct };
   return mostRecentExplicitDailyEntry(asset, dateStr); // {date: null, value: ''} if no history at all
 }
+function maintenanceReasonLabel(raw) {
+  const u = (raw || '').toUpperCase();
+  if (/^PE\s?\d/.test(u) || u === 'PE') { const m = u.match(/\d+/); return m ? 'PE ' + m[0] : 'PE'; }
+  if (u.includes('REPAIR')) return 'REPAIR';
+  if (u.includes('REPAINT')) return 'REPAINT';
+  if (/\bOH\b/.test(u)) return 'OH';
+  if (u === 'FAILED') return 'FAILED';
+  return '';
+}
 function generateFleetStatusReport() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const now = new Date();
@@ -5281,10 +5290,8 @@ function generateFleetStatusReport() {
       const available = bucket && bucket !== 'maintenance';
       let line = `${i + 1}) ${checkbox}${loco.asset}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
       if (!available) {
-        const overrideKey = `${loco.asset}|${status.date}`;
-        const carryNote = [1, 3].includes(maintenancePriority(status.value)) ? DATA.dsMaintenanceNotes[loco.asset] : null;
-        const displayLabel = DATA.dsLabelOverrides[overrideKey] || carryNote || labelForDailyValue(status.value);
-        if (displayLabel) line += ' ' + displayLabel;
+        const reason = maintenanceReasonLabel(status.value);
+        if (reason) line += ' ' + reason;
         lines.push(line);
         (rec && rec.note ? rec.note.split('\n') : []).forEach(l => lines.push(l));
       } else {
