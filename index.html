@@ -957,7 +957,6 @@ const RELIABILITY_DATA = {
     { class: '19 Class', asset: 19108, unscheduled: 3, pe: 7, mileage: 0 },
     { class: '19 Class', asset: 19110, unscheduled: 1, pe: 5, mileage: 0 },
     { class: '23 Class', asset: 23101, unscheduled: 3, pe: 4, mileage: 14738.5 },
-    { class: '23 Class', asset: 23103, unscheduled: 0, pe: 0, mileage: 0 },
     { class: '23 Class', asset: 23108, unscheduled: 4, pe: 4, mileage: 10486 },
     { class: '23 Class', asset: 23110, unscheduled: 0, pe: 1, mileage: 300 },
     { class: '23 Class', asset: 23111, unscheduled: 3, pe: 4, mileage: 3929.6 },
@@ -5213,6 +5212,74 @@ function wireDailyStatusNav() {
   if (today) today.addEventListener('click', () => { dailyStatusMonth = todayMonthKey(); renderDailyStatus(); });
   const fillInactive = document.getElementById('dsFillInactive');
   if (fillInactive) fillInactive.addEventListener('click', openInactiveRangeModal);
+  const copyStatusReportBtn = document.getElementById('dsCopyStatusReportBtn');
+  if (copyStatusReportBtn) copyStatusReportBtn.addEventListener('click', openFleetStatusReportModal);
+}
+const FLEET_STATUS_FLAG_TAG = { '': 'FT', notfit: 'Not Fit', overhaul: 'Overdue Overhaul', notfit_overhaul: 'Not Fit + Overdue Overhaul' };
+function generateFleetStatusReport() {
+  const today = todayDateStr();
+  const now = new Date();
+  const dateLabel = `${now.getDate()}/${now.getMonth() + 1}/${String(now.getFullYear()).slice(-2)}`;
+  const timeLabel = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
+  const classOrder = ['19', '23', '24', '25'];
+  const perClass = {};
+  classOrder.forEach(p => perClass[p] = { active: [], inactive: [] });
+  DATA.locoPerf.forEach(loco => {
+    const prefix = locoClassPrefix(loco);
+    if (!perClass[prefix]) return;
+    const isInactive = effectiveDailyValue(loco.asset, today) === 'INACTIVE';
+    (isInactive ? perClass[prefix].inactive : perClass[prefix].active).push(loco);
+  });
+  classOrder.forEach(p => { perClass[p].active.sort((a, b) => a.asset - b.asset); perClass[p].inactive.sort((a, b) => a.asset - b.asset); });
+
+  const classStats = {};
+  classOrder.forEach(p => {
+    const list = perClass[p].active;
+    const available = list.filter(loco => isAvailableStatusValue(effectiveDailyValue(loco.asset, today), p, true)).length;
+    classStats[p] = { available, max: list.length };
+  });
+  const exclMax = ['23', '24', '25'].reduce((s, p) => s + classStats[p].max, 0);
+  const exclAvail = ['23', '24', '25'].reduce((s, p) => s + classStats[p].available, 0);
+  const pct = exclMax ? Math.floor((exclAvail / exclMax) * 10000) / 100 : 0;
+
+  const lines = [];
+  lines.push(`LOCOMOTIVE 16 TAL STATUS:   ${dateLabel} (${timeLabel})`, '');
+  lines.push(`%AVAILABILITY: ${pct.toFixed(2)}%.`, `TOTAL 16-TAL EXCLUDE 19 CLASS:  ${exclAvail}/${exclMax}`, '');
+  classOrder.forEach(p => lines.push(`${p} Class : ${classStats[p].available}/${classStats[p].max} (Max-${classStats[p].max})`));
+  lines.push(`TOTAL 16-TAL EXCLUDE 19 CLASS: ${exclAvail}/${exclMax} (Max-${exclMax})`);
+
+  classOrder.forEach(p => {
+    lines.push('', '', `${p} CLASS`, '');
+    perClass[p].active.forEach((loco, i) => {
+      const rec = DATA.assetFlags[loco.asset];
+      const flag = rec ? (rec.flag === 'note' ? 'overhaul' : (rec.flag || '')) : '';
+      const tag = FLEET_STATUS_FLAG_TAG[flag] || 'FT';
+      const checkbox = rec && rec.lastOverhaul ? '☑️ ' : '';
+      const available = isAvailableStatusValue(effectiveDailyValue(loco.asset, today), p, true);
+      const noteLines = (rec && rec.note ? rec.note : '').split('\n');
+      let line = `${i + 1}) ${checkbox}${loco.asset} (${tag}) ${available ? '✅' : '❌'}`;
+      if (!available && noteLines[0]) line += ' ' + noteLines[0];
+      lines.push(line);
+      if (!available) noteLines.slice(1).forEach(l => lines.push(l));
+      lines.push('');
+    });
+  });
+
+  const inactiveList = classOrder.flatMap(p => perClass[p].inactive).sort((a, b) => a.asset - b.asset);
+  if (inactiveList.length) {
+    lines.push('______________________________', '', 'INACTIVE ASSET', '');
+    inactiveList.forEach((loco, i) => {
+      const rec = DATA.assetFlags[loco.asset];
+      lines.push(`${i + 1}) ${loco.asset} ❌`);
+      (rec && rec.note ? rec.note.split('\n') : []).forEach(l => lines.push(l));
+      lines.push('');
+    });
+  }
+
+  lines.push('______________________________', 'Legend:-',
+    '☑️ - Has completed overhaul before', 'FT - Full Tonnage',
+    '✅ - Available today', '❌ - Not available today', 'ETR - Estimate To Release');
+  return lines.join('\n');
 }
 function fleetFinalKmForMonth(yyyyMm) {
   return Math.round(DATA.locoPerf.reduce((s, l) => s + computeFinalKm(l.asset, yyyyMm), 0) * 10) / 10;
@@ -6641,6 +6708,7 @@ function renderDailyStatus() {
           <button class="btn btn-ghost" id="dsNextMonth">Next &rsaquo;</button>
           <button class="btn btn-ghost" id="dsToday" style="font-size:11px;">Jump to ${monthLabelLong(todayMonthKey())}</button>
           <button class="btn btn-ghost" id="dsFillInactive" style="font-size:11px;">Set Asset Inactive</button>
+          <button class="btn btn-ghost" id="dsCopyStatusReportBtn" style="font-size:11px;">Copy Status Report</button>
         </div>
         <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
           <div class="dim" style="font-size:11px;"><span id="dsFilledCount">${monthFilled}</span> of ${DATA.locoPerf.length * nDays} cells filled this month</div>
@@ -7212,6 +7280,38 @@ async function markInactiveAssetActiveNow() {
   closeModal();
   renderContent();
   toast(`Asset ${asset} marked active now`);
+}
+function openFleetStatusReportModal() {
+  const modal = document.getElementById('modal');
+  modal.innerHTML = `
+    <div class="modal-head">
+      <h2>Fleet Status Report</h2>
+      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
+    </div>
+    <div class="modal-body">
+      <div class="field full">
+        <label>Review/edit, then copy — down-unit depot &amp; findings come from each asset's Note field</label>
+        <textarea id="fleetStatusReportText" style="min-height:420px;font-family:var(--mono);font-size:12px;white-space:pre;">${esc(generateFleetStatusReport())}</textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="modalCancelBtn">Close</button>
+      <button class="btn btn-primary" id="fleetStatusReportCopyBtn">${ICONS.check}Copy to Clipboard</button>
+    </div>
+  `;
+  document.getElementById('modalBackdrop').classList.add('open');
+  document.getElementById('modalBackdrop').scrollTop = 0;
+  document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+  document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+  document.getElementById('fleetStatusReportCopyBtn').addEventListener('click', async () => {
+    const text = document.getElementById('fleetStatusReportText').value;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Status report copied to clipboard');
+    } catch (e) {
+      toast('Copy failed — select the text in the box and copy manually', true);
+    }
+  });
 }
 
 let currentModalPrefill = null;
