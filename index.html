@@ -5292,11 +5292,8 @@ function generateFleetStatusReport() {
       if (!available) {
         const reason = maintenanceReasonLabel(status.value);
         if (reason) line += ' ' + reason;
-        lines.push(line);
-        (rec && rec.note ? rec.note.split('\n') : []).forEach(l => lines.push(l));
-      } else {
-        lines.push(line);
       }
+      lines.push(line);
       lines.push('');
     });
   });
