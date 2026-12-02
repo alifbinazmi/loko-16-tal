@@ -6336,6 +6336,17 @@ function maintenancePriority(raw) {
   if (u === 'FAILED') return 3;
   return 4;
 }
+function findFailureReportText(asset, dateStr) {
+  const candidates = (DATA.failures || []).filter(f =>
+    String(f.asset) === String(asset) && f.dateReceive && f.dateReceive <= dateStr &&
+    (!f.dateReleased || dateStr <= f.dateReleased)
+  );
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => (b.dateReceive || '').localeCompare(a.dateReceive || ''));
+  const rec = candidates[0];
+  const text = (rec.reportByDepot || '').trim() || (rec.reportByOps || '').trim();
+  return text || null;
+}
 function shiftDateStr(dateStr, deltaDays) {
   const d = new Date(dateStr + 'T00:00:00');
   d.setDate(d.getDate() + deltaDays);
@@ -6416,7 +6427,8 @@ function deploymentSummaryPanelHtml() {
       if (!row) return `<td${divCls}></td><td></td>`;
       const overrideKey = `${row.asset}|${dateStr}`;
       const carryNote = [1, 3].includes(maintenancePriority(row.value)) ? DATA.dsMaintenanceNotes[row.asset] : null;
-      const displayVal = DATA.dsLabelOverrides[overrideKey] || carryNote || labelForDailyValue(row.value);
+      const failureReportText = findFailureReportText(row.asset, dateStr);
+      const displayVal = DATA.dsLabelOverrides[overrideKey] || carryNote || failureReportText || labelForDailyValue(row.value);
       return `<td class="num"${divCls}>${esc(row.asset)}</td><td><input type="text" class="dsdep-label-input" data-asset="${esc(row.asset)}" data-date="${esc(dateStr)}" value="${esc(displayVal)}" ${isViewer() ? 'readonly' : ''}></td>`;
     }).join('');
     return `<tr><td class="num">${i + 1}</td>${cells}</tr>`;
