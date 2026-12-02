@@ -918,7 +918,7 @@ const SUBSYSTEMS = [
 ];
 
 /* ---------- state ---------- */
-let DATA = { failures: [], peUsw: [], incidents: [], langgar: [], locoPerf: [], dailyStatus: {}, additionalKm: {}, dailyAvailability: {}, peSchedule: [], peHistory: [], peWeeklyStatus: {}, dsLabelOverrides: {}, dsMaintenanceNotes: {}, etrNotes: {}, availabilityTargetOverrides: {}, inactiveRanges: {}, assetFlags: {}, assetComponentLog: {}, project16tal: {} };
+let DATA = { failures: [], peUsw: [], incidents: [], langgar: [], locoPerf: [], dailyStatus: {}, additionalKm: {}, dailyAvailability: {}, peSchedule: [], peHistory: [], peWeeklyStatus: {}, dsLabelOverrides: {}, dsMaintenanceNotes: {}, etrNotes: {}, etrDepoh: {}, etrRepairStatus: {}, etrPercent: {}, availabilityTargetOverrides: {}, inactiveRanges: {}, assetFlags: {}, assetComponentLog: {}, project16tal: {} };
 let currentView = 'dashboard';
 let searchTerm = '';
 let charts = {};
@@ -1473,7 +1473,7 @@ function getSeed() {
   if (!_seedCache) _seedCache = JSON.parse(document.getElementById('seed-data-json').textContent);
   return _seedCache;
 }
-const DATA_KEYS = ['failures', 'peUsw', 'incidents', 'langgar', 'dailyStatus', 'additionalKm', 'dailyAvailability', 'peHistory', 'peWeeklyStatus', 'dsLabelOverrides', 'dsMaintenanceNotes', 'etrNotes', 'availabilityTargetOverrides', 'inactiveRanges', 'assetFlags', 'assetComponentLog', 'project16tal'];
+const DATA_KEYS = ['failures', 'peUsw', 'incidents', 'langgar', 'dailyStatus', 'additionalKm', 'dailyAvailability', 'peHistory', 'peWeeklyStatus', 'dsLabelOverrides', 'dsMaintenanceNotes', 'etrNotes', 'etrDepoh', 'etrRepairStatus', 'etrPercent', 'availabilityTargetOverrides', 'inactiveRanges', 'assetFlags', 'assetComponentLog', 'project16tal'];
 async function loadData() {
   const keys = DATA_KEYS;
   try {
@@ -5281,12 +5281,17 @@ function generateFleetStatusReport() {
       const available = bucket && bucket !== 'maintenance';
       let line = `${i + 1}) ${checkbox}${loco.asset}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
       if (!available) {
-        const reason = deploymentTaskLabel(loco.asset, reportDate, status.value);
-        if (reason) line += ' ' + reason;
-        const etr = DATA.etrNotes[loco.asset];
-        if (etr) line += ` (ETR: ${etr})`;
+        const depoh = DATA.etrDepoh[loco.asset];
+        if (depoh) line += ' ' + depoh;
       }
       lines.push(line);
+      if (!available) {
+        const repairStatus = DATA.etrRepairStatus[loco.asset] || deploymentTaskLabel(loco.asset, reportDate, status.value);
+        if (repairStatus) lines.push('-' + repairStatus);
+        const etr = DATA.etrNotes[loco.asset];
+        const percent = DATA.etrPercent[loco.asset];
+        if (etr || percent) lines.push(`ETR: ${etr || ''}${percent ? ' ' + percent + '%' : ''}`.trim());
+      }
       lines.push('');
     });
   });
@@ -5473,8 +5478,11 @@ async function saveDailyCellValue(inp) {
   if (![1, 3].includes(maintenancePriority(val)) && DATA.dsMaintenanceNotes[asset]) {
     await saveMapKeyChange('dsMaintenanceNotes', map => { delete map[asset]; });
   }
-  if (classifyDailyValue(val) !== 'maintenance' && DATA.etrNotes[asset]) {
-    await saveMapKeyChange('etrNotes', map => { delete map[asset]; });
+  if (classifyDailyValue(val) !== 'maintenance') {
+    if (DATA.etrNotes[asset]) await saveMapKeyChange('etrNotes', map => { delete map[asset]; });
+    if (DATA.etrDepoh[asset]) await saveMapKeyChange('etrDepoh', map => { delete map[asset]; });
+    if (DATA.etrRepairStatus[asset]) await saveMapKeyChange('etrRepairStatus', map => { delete map[asset]; });
+    if (DATA.etrPercent[asset]) await saveMapKeyChange('etrPercent', map => { delete map[asset]; });
   }
   const counter = document.getElementById('dsFilledCount');
   if (counter) counter.textContent = countFilledForMonth(dailyStatusMonth);
@@ -7341,10 +7349,17 @@ function openFleetStatusReportModal() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const downAssets = currentDownAssetsForReport(reportDate);
   const etrRowsHtml = downAssets.length
-    ? downAssets.map(r => `
-        <div class="etr-row" style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-          <span style="min-width:170px;">${esc(r.asset)} — ${esc(r.reason || '—')}</span>
-          <input type="text" class="etr-input" data-asset="${esc(r.asset)}" placeholder="e.g. 05/12" value="${esc(DATA.etrNotes[r.asset] || '')}" style="flex:1;">
+    ? `<div style="display:flex;gap:8px;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">
+         <span style="min-width:60px;">Asset</span><span style="width:90px;">Depoh</span>
+         <span style="flex:1;min-width:140px;">Repair Status</span><span style="width:170px;">ETR</span><span style="width:60px;">%</span>
+       </div>` +
+      downAssets.map(r => `
+        <div class="etr-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;">
+          <span style="min-width:60px;">${esc(r.asset)}</span>
+          <input type="text" class="etr-input" data-field="depoh" data-asset="${esc(r.asset)}" placeholder="Depoh" value="${esc(DATA.etrDepoh[r.asset] || '')}" style="width:90px;">
+          <input type="text" class="etr-input" data-field="status" data-asset="${esc(r.asset)}" placeholder="Repair status" value="${esc(DATA.etrRepairStatus[r.asset] || r.reason || '')}" style="flex:1;min-width:140px;">
+          <input type="text" class="etr-input" data-field="etr" data-asset="${esc(r.asset)}" placeholder="ETR date(s)" value="${esc(DATA.etrNotes[r.asset] || '')}" style="width:170px;">
+          <input type="text" class="etr-input" data-field="percent" data-asset="${esc(r.asset)}" placeholder="%" value="${esc(DATA.etrPercent[r.asset] || '')}" style="width:60px;">
         </div>`).join('')
     : `<div class="dim">No assets currently under maintenance.</div>`;
   modal.innerHTML = `
@@ -7364,7 +7379,7 @@ function openFleetStatusReportModal() {
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="modalCancelBtn">Close</button>
-      <button class="btn btn-ghost" id="fleetStatusReportSaveBtn">Save ETR</button>
+      <button class="btn btn-ghost" id="fleetStatusReportSaveBtn">Save</button>
       <button class="btn btn-primary" id="fleetStatusReportCopyBtn">${ICONS.check}Copy to Clipboard</button>
     </div>
   `;
@@ -7373,13 +7388,21 @@ function openFleetStatusReportModal() {
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
   document.getElementById('fleetStatusReportSaveBtn').addEventListener('click', async () => {
-    const edits = Array.from(document.querySelectorAll('#fleetStatusEtrRows .etr-input'))
-      .map(inp => ({ asset: inp.dataset.asset, val: inp.value.trim() }));
-    const ok = await saveMapKeyChange('etrNotes', map => {
-      edits.forEach(({ asset, val }) => { if (val) map[asset] = val; else delete map[asset]; });
+    const byField = { depoh: [], status: [], etr: [], percent: [] };
+    document.querySelectorAll('#fleetStatusEtrRows .etr-input').forEach(inp => {
+      let val = inp.value.trim();
+      if (inp.dataset.field === 'percent') val = val.replace(/%+$/, '').trim();
+      byField[inp.dataset.field].push({ asset: inp.dataset.asset, val });
     });
-    if (ok) {
-      toast('ETR saved');
+    const apply = (map, list) => list.forEach(({ asset, val }) => { if (val) map[asset] = val; else delete map[asset]; });
+    const results = await Promise.all([
+      saveMapKeyChange('etrDepoh', map => apply(map, byField.depoh)),
+      saveMapKeyChange('etrRepairStatus', map => apply(map, byField.status)),
+      saveMapKeyChange('etrNotes', map => apply(map, byField.etr)),
+      saveMapKeyChange('etrPercent', map => apply(map, byField.percent)),
+    ]);
+    if (results.every(Boolean)) {
+      toast('Saved');
       document.getElementById('fleetStatusReportText').value = generateFleetStatusReport();
     } else {
       toast('Save failed — check your connection and try again', true);
