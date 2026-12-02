@@ -5236,15 +5236,6 @@ function effectiveStatusForReport(asset, dateStr) {
   if (direct) return { date: dateStr, value: direct };
   return mostRecentExplicitDailyEntry(asset, dateStr); // {date: null, value: ''} if no history at all
 }
-function maintenanceReasonLabel(raw) {
-  const u = (raw || '').toUpperCase();
-  if (/^PE\s?\d/.test(u) || u === 'PE') { const m = u.match(/\d+/); return m ? 'PE ' + m[0] : 'PE'; }
-  if (u.includes('REPAIR')) return 'REPAIR';
-  if (u.includes('REPAINT')) return 'REPAINT';
-  if (/\bOH\b/.test(u)) return 'OH';
-  if (u === 'FAILED') return 'FAILED';
-  return '';
-}
 function generateFleetStatusReport() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const now = new Date();
@@ -5290,7 +5281,7 @@ function generateFleetStatusReport() {
       const available = bucket && bucket !== 'maintenance';
       let line = `${i + 1}) ${checkbox}${loco.asset}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
       if (!available) {
-        const reason = maintenanceReasonLabel(status.value);
+        const reason = deploymentTaskLabel(loco.asset, reportDate, status.value);
         if (reason) line += ' ' + reason;
       }
       lines.push(line);
@@ -6347,6 +6338,12 @@ function findFailureReportText(asset, dateStr) {
   const text = (rec.reportByDepot || '').trim() || (rec.reportByOps || '').trim();
   return text || null;
 }
+function deploymentTaskLabel(asset, dateStr, rawValue) {
+  const overrideKey = `${asset}|${dateStr}`;
+  const carryNote = [1, 3].includes(maintenancePriority(rawValue)) ? DATA.dsMaintenanceNotes[asset] : null;
+  const failureReportText = findFailureReportText(asset, dateStr);
+  return DATA.dsLabelOverrides[overrideKey] || carryNote || failureReportText || labelForDailyValue(rawValue);
+}
 function shiftDateStr(dateStr, deltaDays) {
   const d = new Date(dateStr + 'T00:00:00');
   d.setDate(d.getDate() + deltaDays);
@@ -6425,10 +6422,7 @@ function deploymentSummaryPanelHtml() {
       const row = buckets[key][i];
       const divCls = gi > 0 ? ' class="grp-divider"' : '';
       if (!row) return `<td${divCls}></td><td></td>`;
-      const overrideKey = `${row.asset}|${dateStr}`;
-      const carryNote = [1, 3].includes(maintenancePriority(row.value)) ? DATA.dsMaintenanceNotes[row.asset] : null;
-      const failureReportText = findFailureReportText(row.asset, dateStr);
-      const displayVal = DATA.dsLabelOverrides[overrideKey] || carryNote || failureReportText || labelForDailyValue(row.value);
+      const displayVal = deploymentTaskLabel(row.asset, dateStr, row.value);
       return `<td class="num"${divCls}>${esc(row.asset)}</td><td><input type="text" class="dsdep-label-input" data-asset="${esc(row.asset)}" data-date="${esc(dateStr)}" value="${esc(displayVal)}" ${isViewer() ? 'readonly' : ''}></td>`;
     }).join('');
     return `<tr><td class="num">${i + 1}</td>${cells}</tr>`;
