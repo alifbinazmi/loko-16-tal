@@ -6340,8 +6340,9 @@ function findFailureReportText(asset, dateStr) {
 }
 function deploymentTaskLabel(asset, dateStr, rawValue) {
   const overrideKey = `${asset}|${dateStr}`;
-  const carryNote = [1, 3].includes(maintenancePriority(rawValue)) ? DATA.dsMaintenanceNotes[asset] : null;
-  const failureReportText = findFailureReportText(asset, dateStr);
+  const isRepairOrFailed = [1, 3].includes(maintenancePriority(rawValue));
+  const carryNote = isRepairOrFailed ? DATA.dsMaintenanceNotes[asset] : null;
+  const failureReportText = isRepairOrFailed ? findFailureReportText(asset, dateStr) : null;
   return DATA.dsLabelOverrides[overrideKey] || carryNote || failureReportText || labelForDailyValue(rawValue);
 }
 function shiftDateStr(dateStr, deltaDays) {
