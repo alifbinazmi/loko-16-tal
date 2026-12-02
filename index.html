@@ -918,7 +918,7 @@ const SUBSYSTEMS = [
 ];
 
 /* ---------- state ---------- */
-let DATA = { failures: [], peUsw: [], incidents: [], langgar: [], locoPerf: [], dailyStatus: {}, additionalKm: {}, dailyAvailability: {}, peSchedule: [], peHistory: [], peWeeklyStatus: {}, dsLabelOverrides: {}, dsMaintenanceNotes: {}, availabilityTargetOverrides: {}, inactiveRanges: {}, assetFlags: {}, assetComponentLog: {}, project16tal: {} };
+let DATA = { failures: [], peUsw: [], incidents: [], langgar: [], locoPerf: [], dailyStatus: {}, additionalKm: {}, dailyAvailability: {}, peSchedule: [], peHistory: [], peWeeklyStatus: {}, dsLabelOverrides: {}, dsMaintenanceNotes: {}, etrNotes: {}, availabilityTargetOverrides: {}, inactiveRanges: {}, assetFlags: {}, assetComponentLog: {}, project16tal: {} };
 let currentView = 'dashboard';
 let searchTerm = '';
 let charts = {};
@@ -1473,7 +1473,7 @@ function getSeed() {
   if (!_seedCache) _seedCache = JSON.parse(document.getElementById('seed-data-json').textContent);
   return _seedCache;
 }
-const DATA_KEYS = ['failures', 'peUsw', 'incidents', 'langgar', 'dailyStatus', 'additionalKm', 'dailyAvailability', 'peHistory', 'peWeeklyStatus', 'dsLabelOverrides', 'dsMaintenanceNotes', 'availabilityTargetOverrides', 'inactiveRanges', 'assetFlags', 'assetComponentLog', 'project16tal'];
+const DATA_KEYS = ['failures', 'peUsw', 'incidents', 'langgar', 'dailyStatus', 'additionalKm', 'dailyAvailability', 'peHistory', 'peWeeklyStatus', 'dsLabelOverrides', 'dsMaintenanceNotes', 'etrNotes', 'availabilityTargetOverrides', 'inactiveRanges', 'assetFlags', 'assetComponentLog', 'project16tal'];
 async function loadData() {
   const keys = DATA_KEYS;
   try {
@@ -5283,6 +5283,8 @@ function generateFleetStatusReport() {
       if (!available) {
         const reason = deploymentTaskLabel(loco.asset, reportDate, status.value);
         if (reason) line += ' ' + reason;
+        const etr = DATA.etrNotes[loco.asset];
+        if (etr) line += ` (ETR: ${etr})`;
       }
       lines.push(line);
       lines.push('');
@@ -5304,6 +5306,16 @@ function generateFleetStatusReport() {
     '☑️ - Still within overhaul period (not yet due)', 'FT - Full Tonnage',
     '✅ - Available today', '❌ - Not available today', 'ETR - Estimate To Release');
   return lines.join('\n');
+}
+function currentDownAssetsForReport(reportDate) {
+  const rows = [];
+  DATA.locoPerf.forEach(loco => {
+    const status = effectiveStatusForReport(loco.asset, reportDate);
+    if (classifyDailyValue(status.value) === 'maintenance') {
+      rows.push({ asset: loco.asset, reason: deploymentTaskLabel(loco.asset, reportDate, status.value) });
+    }
+  });
+  return rows.sort((a, b) => a.asset - b.asset);
 }
 function fleetFinalKmForMonth(yyyyMm) {
   return Math.round(DATA.locoPerf.reduce((s, l) => s + computeFinalKm(l.asset, yyyyMm), 0) * 10) / 10;
@@ -5460,6 +5472,9 @@ async function saveDailyCellValue(inp) {
   inp.style.cssText = dailyValueStyle(val);
   if (![1, 3].includes(maintenancePriority(val)) && DATA.dsMaintenanceNotes[asset]) {
     await saveMapKeyChange('dsMaintenanceNotes', map => { delete map[asset]; });
+  }
+  if (classifyDailyValue(val) !== 'maintenance' && DATA.etrNotes[asset]) {
+    await saveMapKeyChange('etrNotes', map => { delete map[asset]; });
   }
   const counter = document.getElementById('dsFilledCount');
   if (counter) counter.textContent = countFilledForMonth(dailyStatusMonth);
@@ -7323,6 +7338,15 @@ async function markInactiveAssetActiveNow() {
 }
 function openFleetStatusReportModal() {
   const modal = document.getElementById('modal');
+  const reportDate = latestAvailabilityInfo().date || todayDateStr();
+  const downAssets = currentDownAssetsForReport(reportDate);
+  const etrRowsHtml = downAssets.length
+    ? downAssets.map(r => `
+        <div class="etr-row" style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+          <span style="min-width:170px;">${esc(r.asset)} — ${esc(r.reason || '—')}</span>
+          <input type="text" class="etr-input" data-asset="${esc(r.asset)}" placeholder="e.g. 05/12" value="${esc(DATA.etrNotes[r.asset] || '')}" style="flex:1;">
+        </div>`).join('')
+    : `<div class="dim">No assets currently under maintenance.</div>`;
   modal.innerHTML = `
     <div class="modal-head">
       <h2>Fleet Status Report</h2>
@@ -7330,12 +7354,17 @@ function openFleetStatusReportModal() {
     </div>
     <div class="modal-body">
       <div class="field full">
-        <label>Review/edit, then copy — down-unit depot &amp; findings come from each asset's Note field</label>
+        <label>ETR (Estimate Time Release) — stays on the asset's line until it's no longer under maintenance</label>
+        <div id="fleetStatusEtrRows">${etrRowsHtml}</div>
+      </div>
+      <div class="field full">
+        <label>Review/edit, then copy — down-unit reason follows the Deployment Summary Task text</label>
         <textarea id="fleetStatusReportText" style="min-height:420px;font-family:var(--mono);font-size:12px;white-space:pre;">${esc(generateFleetStatusReport())}</textarea>
       </div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="modalCancelBtn">Close</button>
+      <button class="btn btn-ghost" id="fleetStatusReportSaveBtn">Save ETR</button>
       <button class="btn btn-primary" id="fleetStatusReportCopyBtn">${ICONS.check}Copy to Clipboard</button>
     </div>
   `;
@@ -7343,6 +7372,19 @@ function openFleetStatusReportModal() {
   document.getElementById('modalBackdrop').scrollTop = 0;
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+  document.getElementById('fleetStatusReportSaveBtn').addEventListener('click', async () => {
+    const edits = Array.from(document.querySelectorAll('#fleetStatusEtrRows .etr-input'))
+      .map(inp => ({ asset: inp.dataset.asset, val: inp.value.trim() }));
+    const ok = await saveMapKeyChange('etrNotes', map => {
+      edits.forEach(({ asset, val }) => { if (val) map[asset] = val; else delete map[asset]; });
+    });
+    if (ok) {
+      toast('ETR saved');
+      document.getElementById('fleetStatusReportText').value = generateFleetStatusReport();
+    } else {
+      toast('Save failed — check your connection and try again', true);
+    }
+  });
   document.getElementById('fleetStatusReportCopyBtn').addEventListener('click', async () => {
     const text = document.getElementById('fleetStatusReportText').value;
     try {
