@@ -5270,6 +5270,7 @@ function wireLeJobPopups() {
     inp.addEventListener('dblclick', e => {
       if (!isLeDailyValue(inp.value) || !DATA.leJobNotes[`${inp.dataset.asset}|${inp.dataset.date}`]) return;
       e.preventDefault();
+      hideDailyDropdown();
       showLeJobPopup(inp.dataset.asset, inp.dataset.date, inp);
     });
   });
