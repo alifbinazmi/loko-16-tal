@@ -513,11 +513,7 @@
   table.avail-daily-table th:last-child, table.avail-daily-table td:last-child{width:100px;}
   table.avail-daily-table tr.today-row td{background:var(--brand-soft) !important;}
   table.avail-daily-table tr.today-row td:first-child{color:var(--brand);font-weight:700;}
-  table.daily-table td.day-cell{padding:1px;position:relative;}
-  .le-job-indicator{
-    position:absolute;top:1px;right:1px;width:6px;height:6px;border-radius:50%;
-    background:var(--brand);cursor:pointer;z-index:1;box-shadow:0 0 0 1px var(--panel);
-  }
+  table.daily-table td.day-cell{padding:1px;}
   table.daily-table th.today-col{background:var(--brand-soft) !important;color:var(--brand) !important;}
   table.daily-table td.today-col{box-shadow:inset 0 0 0 2px var(--brand);}
   .daily-cell-input{
@@ -5270,10 +5266,11 @@ function showLeJobPopup(asset, dateStr, anchorEl) {
   });
 }
 function wireLeJobPopups() {
-  document.querySelectorAll('.le-job-indicator').forEach(el => {
-    el.addEventListener('click', e => {
-      e.stopPropagation();
-      showLeJobPopup(el.dataset.asset, el.dataset.date, el);
+  document.querySelectorAll('.daily-cell-input').forEach(inp => {
+    inp.addEventListener('dblclick', e => {
+      if (!isLeDailyValue(inp.value) || !DATA.leJobNotes[`${inp.dataset.asset}|${inp.dataset.date}`]) return;
+      e.preventDefault();
+      showLeJobPopup(inp.dataset.asset, inp.dataset.date, inp);
     });
   });
 }
@@ -6844,9 +6841,7 @@ function renderDailyStatus() {
       const missingKm = dailyCellMissingKm(val);
       const style = dailyValueStyle(val);
       const todayCls = dateStr === todayStr ? ' today-col' : '';
-      const leNote = DATA.leJobNotes[`${loco.asset}|${dateStr}`];
-      const leIndicator = leNote ? `<span class="le-job-indicator" data-asset="${loco.asset}" data-date="${dateStr}" title="View Description Job"></span>` : '';
-      return `<td class="day-cell${todayCls}"><input type="text" autocomplete="off" class="daily-cell-input${val ? ' has-value' : ''}${isFail ? ' fail-value' : ''}${missingKm ? ' km-flag' : ''}"${style ? ` style="${style}"` : ''} data-asset="${loco.asset}" data-date="${dateStr}" value="${esc(val)}" title="${esc(val)}${missingKm ? ' — not counted toward KM' : ''}${esc(leJobTooltipSuffix(loco.asset, dateStr))}" ${isViewer() ? 'readonly' : ''}>${leIndicator}</td>`;
+      return `<td class="day-cell${todayCls}"><input type="text" autocomplete="off" class="daily-cell-input${val ? ' has-value' : ''}${isFail ? ' fail-value' : ''}${missingKm ? ' km-flag' : ''}"${style ? ` style="${style}"` : ''} data-asset="${loco.asset}" data-date="${dateStr}" value="${esc(val)}" title="${esc(val)}${missingKm ? ' — not counted toward KM' : ''}${esc(leJobTooltipSuffix(loco.asset, dateStr))}" ${isViewer() ? 'readonly' : ''}></td>`;
     }).join('');
     const rowKm = computeMonthlyKm(loco.asset, dailyStatusMonth);
     const addKm = getAdditionalKm(loco.asset, dailyStatusMonth);
