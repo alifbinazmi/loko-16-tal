@@ -479,6 +479,8 @@
   table.matrix td.sev-mid{background:var(--amber-soft);color:var(--amber);font-weight:800;}
   table.matrix td.sev-high{background:var(--red-soft);color:var(--red);font-weight:800;}
   table.matrix tr.total-row td{background:var(--panel-3);color:var(--text);font-weight:700;border-top:1px solid var(--border);}
+  table.project16tal-table tr.row-completed td{background:var(--green-soft);}
+  .complete-check{color:var(--green);font-weight:700;margin-left:4px;}
   table.matrix td.total-col{color:var(--text);font-weight:700;background:var(--panel-2);}
   table.pe-excel th, table.pe-excel td{border:1px solid var(--border);padding:3px 5px;}
   table.pe-excel thead th{padding:6px 5px;}
@@ -4351,18 +4353,14 @@ function renderProject16Tal() {
   const log = DATA.project16tal || {};
   const rows = assets.map(asset => {
     const rec = log[asset] || {};
-    const status = rec.status || 'Not Started';
-    const badgeClass = status === 'Completed' ? 'badge-ok' : status === 'In Progress' ? 'badge-hold' : 'badge-other';
-    return `<tr>
-      <td class="num">${esc(asset)}</td>
-      <td>
-        <select id="proj_status_${asset}">
-          <option value="Not Started" ${status === 'Not Started' ? 'selected' : ''}>Not Started</option>
-          <option value="In Progress" ${status === 'In Progress' ? 'selected' : ''}>In Progress</option>
-          <option value="Completed" ${status === 'Completed' ? 'selected' : ''}>Completed</option>
-        </select>
-        <span class="badge ${badgeClass}" style="margin-left:6px;">${esc(status)}</span>
-      </td>
+    const isComplete = !!rec.dateCompleted;
+    const isInProgress = !isComplete && !!rec.dateStarted;
+    const status = isComplete ? 'Completed' : isInProgress ? 'In Progress' : 'Not Started';
+    const badgeClass = isComplete ? 'badge-ok' : isInProgress ? 'badge-hold' : 'badge-other';
+    const rowCls = isComplete ? ' class="row-completed"' : '';
+    return `<tr${rowCls}>
+      <td class="num">${esc(asset)}${isComplete ? ' <span class="complete-check" title="Completed">✓</span>' : ''}</td>
+      <td><span class="badge ${badgeClass}">${esc(status)}</span></td>
       <td><input type="text" id="proj_dateStarted_${asset}" placeholder="dd/mm/yyyy" pattern="\\d{2}/\\d{2}/\\d{4}" value="${rec.dateStarted ? esc(rec.dateStarted) : ''}"></td>
       <td><input type="text" id="proj_dateCompleted_${asset}" placeholder="dd/mm/yyyy" pattern="\\d{2}/\\d{2}/\\d{4}" value="${rec.dateCompleted ? esc(rec.dateCompleted) : ''}"></td>
       <td class="dim">${(() => { const d = projectDurationDays(rec); return d === null ? '—' : (d < 0 ? `${d}d ⚠` : `${d}d`); })()}</td>
@@ -4375,7 +4373,7 @@ function renderProject16Tal() {
     <div class="panel">
       <div style="padding:14px 16px;font-weight:700;font-size:15px;">${esc(proj.title)}</div>
       <div class="table-scroll">
-        <table>
+        <table class="project16tal-table">
           <thead><tr><th>Asset</th><th>Status</th><th>Date Started</th><th>Date Completed</th><th>Duration</th><th>Remark</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
@@ -4392,11 +4390,10 @@ async function saveProject16Tal() {
   const assets = DATA.locoPerf.filter(l => l.class === proj.id).map(l => l.asset);
   const ok = await saveMapKeyChange('project16tal', map => {
     assets.forEach(asset => {
-      const status = document.getElementById(`proj_status_${asset}`).value;
       const dateStarted = document.getElementById(`proj_dateStarted_${asset}`).value.trim();
       const dateCompleted = document.getElementById(`proj_dateCompleted_${asset}`).value.trim();
       const remark = document.getElementById(`proj_remark_${asset}`).value.trim();
-      if (status !== 'Not Started' || dateStarted || dateCompleted || remark) map[asset] = { status, dateStarted, dateCompleted, remark };
+      if (dateStarted || dateCompleted || remark) map[asset] = { dateStarted, dateCompleted, remark };
       else delete map[asset];
     });
   });
