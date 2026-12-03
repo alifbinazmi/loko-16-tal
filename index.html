@@ -919,7 +919,7 @@ const SUBSYSTEMS = [
 ];
 
 /* ---------- state ---------- */
-let DATA = { failures: [], peUsw: [], incidents: [], langgar: [], locoPerf: [], dailyStatus: {}, additionalKm: {}, dailyAvailability: {}, peSchedule: [], peHistory: [], peWeeklyStatus: {}, dsLabelOverrides: {}, dsMaintenanceNotes: {}, etrNotes: {}, etrDepoh: {}, etrRepairStatus: {}, etrPercent: {}, availabilityTargetOverrides: {}, inactiveRanges: {}, assetFlags: {}, assetComponentLog: {}, project16tal: {} };
+let DATA = { failures: [], peUsw: [], incidents: [], langgar: [], locoPerf: [], dailyStatus: {}, additionalKm: {}, dailyAvailability: {}, peSchedule: [], peHistory: [], peWeeklyStatus: {}, dsLabelOverrides: {}, dsMaintenanceNotes: {}, etrNotes: {}, etrDepoh: {}, etrRepairStatus: {}, etrPercent: {}, availabilityTargetOverrides: {}, inactiveRanges: {}, assetFlags: {}, assetComponentLog: {}, project16tal: {}, leJobNotes: {} };
 let currentView = 'dashboard';
 let searchTerm = '';
 let charts = {};
@@ -1474,7 +1474,7 @@ function getSeed() {
   if (!_seedCache) _seedCache = JSON.parse(document.getElementById('seed-data-json').textContent);
   return _seedCache;
 }
-const DATA_KEYS = ['failures', 'peUsw', 'incidents', 'langgar', 'dailyStatus', 'additionalKm', 'dailyAvailability', 'peHistory', 'peWeeklyStatus', 'dsLabelOverrides', 'dsMaintenanceNotes', 'etrNotes', 'etrDepoh', 'etrRepairStatus', 'etrPercent', 'availabilityTargetOverrides', 'inactiveRanges', 'assetFlags', 'assetComponentLog', 'project16tal'];
+const DATA_KEYS = ['failures', 'peUsw', 'incidents', 'langgar', 'dailyStatus', 'additionalKm', 'dailyAvailability', 'peHistory', 'peWeeklyStatus', 'dsLabelOverrides', 'dsMaintenanceNotes', 'etrNotes', 'etrDepoh', 'etrRepairStatus', 'etrPercent', 'availabilityTargetOverrides', 'inactiveRanges', 'assetFlags', 'assetComponentLog', 'project16tal', 'leJobNotes'];
 async function loadData() {
   const keys = DATA_KEYS;
   try {
@@ -5186,6 +5186,48 @@ function canonicalizeDailyStatusValue(raw) {
   const key = t.toLowerCase().replace(/\s+/g, ' ').replace(/^([a-z])\.\s+/, '$1.');
   return DAILY_STATUS_ALIAS_MAP[key] || t;
 }
+function isLeDailyValue(raw) {
+  return /^L\/E\b/i.test((raw || '').trim());
+}
+function leJobTooltipSuffix(asset, dateStr) {
+  const note = DATA.leJobNotes[`${asset}|${dateStr}`];
+  return note ? ' — ' + note : '';
+}
+function openLeJobPrompt(asset, dateStr) {
+  const key = `${asset}|${dateStr}`;
+  const existing = DATA.leJobNotes[key] || '';
+  const modal = document.getElementById('modal');
+  modal.innerHTML = `
+    <div class="modal-head">
+      <h2>Description Job — Asset ${esc(asset)}, ${esc(fmtDate(dateStr))}</h2>
+      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
+    </div>
+    <div class="modal-body">
+      <div class="field full">
+        <label>Description Job</label>
+        <textarea id="leJobDescInput" style="min-height:100px;" placeholder="e.g. L/E to collect spare parts from HQ">${esc(existing)}</textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="modalCancelBtn">Cancel</button>
+      <button class="btn btn-primary" id="leJobSaveBtn">${ICONS.check}Save</button>
+    </div>
+  `;
+  document.getElementById('modalBackdrop').classList.add('open');
+  document.getElementById('modalBackdrop').scrollTop = 0;
+  document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+  document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+  document.getElementById('leJobDescInput').focus();
+  document.getElementById('leJobSaveBtn').addEventListener('click', async () => {
+    const val = document.getElementById('leJobDescInput').value.trim();
+    const ok = await saveMapKeyChange('leJobNotes', map => { if (val) map[key] = val; else delete map[key]; });
+    if (!ok) { toast('Save failed — check your connection and try again', true); return; }
+    const cellInp = document.querySelector(`.daily-cell-input[data-asset="${asset}"][data-date="${dateStr}"]`);
+    if (cellInp) cellInp.title = cellInp.value + leJobTooltipSuffix(asset, dateStr);
+    toast('Saved');
+    closeModal();
+  });
+}
 function collectDailyStatusOptions() {
   const counts = new Map();
   Object.values(DATA.dailyStatus).forEach(v => {
@@ -5476,7 +5518,7 @@ async function saveDailyCellValue(inp) {
   inp.classList.toggle('has-value', !!val);
   inp.classList.toggle('fail-value', isFail);
   inp.classList.toggle('km-flag', missingKm);
-  inp.title = val + (missingKm ? ' — not counted toward KM' : '');
+  inp.title = val + (missingKm ? ' — not counted toward KM' : '') + leJobTooltipSuffix(asset, date);
   inp.style.cssText = dailyValueStyle(val);
   if (![1, 3].includes(maintenancePriority(val)) && DATA.dsMaintenanceNotes[asset]) {
     await saveMapKeyChange('dsMaintenanceNotes', map => { delete map[asset]; });
@@ -5532,6 +5574,12 @@ async function saveDailyCellValue(inp) {
     if (!isRepairOrFailed(prevDayVal)) {
       hideDailyDropdown();
       openModal('failures', null, { asset: Number(asset), dateReceive: date, dsKey: key });
+    }
+  } else if (isLeDailyValue(val)) {
+    const prevDayVal = DATA.dailyStatus[`${asset}|${shiftDateStr(date, -1)}`];
+    if (!isLeDailyValue(prevDayVal)) {
+      hideDailyDropdown();
+      openLeJobPrompt(asset, date);
     }
   }
 }
@@ -6747,7 +6795,7 @@ function renderDailyStatus() {
       const missingKm = dailyCellMissingKm(val);
       const style = dailyValueStyle(val);
       const todayCls = dateStr === todayStr ? ' today-col' : '';
-      return `<td class="day-cell${todayCls}"><input type="text" autocomplete="off" class="daily-cell-input${val ? ' has-value' : ''}${isFail ? ' fail-value' : ''}${missingKm ? ' km-flag' : ''}"${style ? ` style="${style}"` : ''} data-asset="${loco.asset}" data-date="${dateStr}" value="${esc(val)}" title="${esc(val)}${missingKm ? ' — not counted toward KM' : ''}" ${isViewer() ? 'readonly' : ''}></td>`;
+      return `<td class="day-cell${todayCls}"><input type="text" autocomplete="off" class="daily-cell-input${val ? ' has-value' : ''}${isFail ? ' fail-value' : ''}${missingKm ? ' km-flag' : ''}"${style ? ` style="${style}"` : ''} data-asset="${loco.asset}" data-date="${dateStr}" value="${esc(val)}" title="${esc(val)}${missingKm ? ' — not counted toward KM' : ''}${esc(leJobTooltipSuffix(loco.asset, dateStr))}" ${isViewer() ? 'readonly' : ''}></td>`;
     }).join('');
     const rowKm = computeMonthlyKm(loco.asset, dailyStatusMonth);
     const addKm = getAdditionalKm(loco.asset, dailyStatusMonth);
