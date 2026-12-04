@@ -661,6 +661,9 @@
     background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" fill="none" stroke="%2348506A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');
     background-repeat:no-repeat;background-position:right 10px center;padding-right:28px;
   }
+  .field input[type=number]::-webkit-inner-spin-button,
+  .field input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+  .field input[type=number]{-moz-appearance:textfield;appearance:textfield;}
   .field input:focus, .field select:focus, .field textarea:focus{border-color:var(--brand);}
   .save-error{outline:2px solid var(--amber) !important;outline-offset:-1px;}
   .form-section-label{grid-column:1/-1;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand);margin-top:6px;padding-top:10px;border-top:1px solid var(--border-soft);}
@@ -924,8 +927,8 @@ const ICONS = {
 
 /* ---------- canonical sub-system list (matches the master Excel workbook) ---------- */
 const SUBSYSTEMS = [
-  'Auxiliary','Bogie','Brake','Cooling','Electrical','Engine','Fuel','Lube',
-  'Speedometer','Superstructure','Traction Motor','Wheel','Air System',
+  'Auxiliary','Bogie','Brake','Cooling','Electrical','Engine','Fuel','Governor','Lube',
+  'Speedometer','Superstructure','Traction Motor','Turbocharger','Wheel','Air System',
   'Safety Equipment System','Interior','Knuckle Coupler System','Impact Collision','NIL'
 ];
 
