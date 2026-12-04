@@ -1517,6 +1517,37 @@ async function loadData() {
     if (backfillPeHistoryIds()) await saveKey('peHistory');
   }
 }
+let pendingRealtimeRefresh = false;
+/* Pushes from other open tabs/users land here via Supabase Realtime on the
+   dashboard_store table. Applying the change to DATA is always safe; visually
+   re-rendering is not, since every render rebuilds plain <input> elements
+   from scratch and would wipe anything someone is mid-typing (nothing in
+   this app saves per-keystroke, e.g. the 16-TAL Project remark field). So a
+   refresh while a #content input is focused is deferred until that field
+   loses focus (see the blur listener added in startApp). */
+function handleRealtimeChange(payload) {
+  try {
+    const key = payload && payload.new && payload.new.key;
+    const rawValue = payload && payload.new && payload.new.value;
+    if (!key || !DATA_KEYS.includes(key) || typeof rawValue !== 'string') return;
+    if (rawValue === JSON.stringify(DATA[key])) return;
+    DATA[key] = JSON.parse(rawValue);
+    renderSidebarStats();
+    const content = document.getElementById('content');
+    if (content && content.contains(document.activeElement)) {
+      pendingRealtimeRefresh = true;
+    } else {
+      renderContentPreservingScroll();
+    }
+  } catch(e) {
+    console.error('realtime change handling failed', e);
+  }
+}
+function subscribeRealtime() {
+  _db.channel('dashboard_store_sync')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'dashboard_store' }, handleRealtimeChange)
+    .subscribe();
+}
 /* Every failures record needs a stable rid so a save can re-locate it in a
    freshly-fetched copy of the list (see fetchFreshKey) instead of relying on
    its array index, which shifts as other people add/remove records. Only
@@ -8040,6 +8071,7 @@ async function startApp() {
   renderSidebarStats();
   await loadData();
   initialDataLoaded = true;
+  subscribeRealtime();
   recomputePeSchedule();
   renderNav();
   renderTopbarActions();
@@ -8053,6 +8085,9 @@ async function startApp() {
   const initAccentEl = document.getElementById('topbarTitleAccent');
   if (initAccentEl) initAccentEl.style.background = `linear-gradient(90deg, ${initColors[0]}, ${initColors[1]})`;
   renderContent();
+  document.getElementById('content').addEventListener('blur', () => {
+    if (pendingRealtimeRefresh) { pendingRealtimeRefresh = false; renderContentPreservingScroll(); }
+  }, true);
 }
 
 /* ---------- auth gate ---------- */
