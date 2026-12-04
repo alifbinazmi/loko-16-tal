@@ -750,7 +750,6 @@
   .daily-dropdown-empty { padding: 7px 10px; font-size: 11px; color: var(--text-dim); }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script>
   const _db = supabase.createClient(
     'https://lvmfbjjncpqmqnqwqrtx.supabase.co',
@@ -5404,7 +5403,8 @@ function effectiveStatusForReport(asset, dateStr) {
   if (direct) return { date: dateStr, value: direct };
   return mostRecentExplicitDailyEntry(asset, dateStr); // {date: null, value: ''} if no history at all
 }
-function computeFleetStatusSnapshot(reportDate) {
+function generateFleetStatusReport() {
+  const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const now = new Date();
   const [ry, rm, rd] = reportDate.split('-').map(Number);
   const dateLabel = `${rd}/${rm}/${String(ry).slice(-2)}`;
@@ -5430,11 +5430,6 @@ function computeFleetStatusSnapshot(reportDate) {
   const exclMax = ['23', '24', '25'].reduce((s, p) => s + classStats[p].max, 0);
   const exclAvail = ['23', '24', '25'].reduce((s, p) => s + classStats[p].available, 0);
   const pct = exclMax ? Math.floor((exclAvail / exclMax) * 10000) / 100 : 0;
-  return { reportDate, dateLabel, timeLabel, classOrder, perClass, classStats, exclAvail, exclMax, pct };
-}
-function generateFleetStatusReport() {
-  const reportDate = latestAvailabilityInfo().date || todayDateStr();
-  const { dateLabel, timeLabel, classOrder, perClass, classStats, exclAvail, exclMax, pct } = computeFleetStatusSnapshot(reportDate);
 
   const lines = [];
   lines.push(`LOCOMOTIVE 16 TAL STATUS:   ${dateLabel} (${timeLabel})`, '');
@@ -5483,189 +5478,6 @@ function generateFleetStatusReport() {
     '☑️ - Still within overhaul period (not yet due)', 'FT - Full Tonnage',
     '✅ - Available today', '❌ - Not available today', 'ETR - Estimate To Release');
   return lines.join('\n');
-}
-const FLEET_INFOGRAPHIC_CLASS_COLORS = { '19': '#D63031', '23': '#1F6FD6', '24': '#1E8449', '25': '#E07B1A' };
-function fleetInfographicRowHtml(loco, bucket, status, i, reportDate) {
-  const rec = DATA.assetFlags[loco.asset];
-  const flag = rec ? (rec.flag === 'note' ? 'overhaul' : (rec.flag || '')) : '';
-  const tag = FLEET_STATUS_FLAG_TAG[flag];
-  const stillInOverhaulPeriod = !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
-  const available = bucket && bucket !== 'maintenance';
-  const depoh = !available ? (DATA.etrDepoh[loco.asset] || '') : '';
-  let remark = '-';
-  if (!available) {
-    const parts = [];
-    const repairStatus = DATA.etrRepairStatus[loco.asset] || deploymentTaskLabel(loco.asset, reportDate, status.value);
-    if (repairStatus) parts.push(esc(repairStatus));
-    const etr = DATA.etrNotes[loco.asset];
-    const percent = DATA.etrPercent[loco.asset];
-    if (etr || percent) parts.push(`ETR: ${esc(etr || '')}${percent ? ' (' + esc(percent) + '%)' : ''}`.trim());
-    remark = parts.length ? parts.join('<br>') : '-';
-  }
-  const statusHtml = available
-    ? `<span class="fi-pill fi-pill-ok">&#10003; Available</span>`
-    : `<span class="fi-pill fi-pill-bad">&#10007; ${esc(depoh || 'Down')}</span>`;
-  const assetLabel = `${stillInOverhaulPeriod ? '&#9745; ' : ''}${esc(loco.asset)}${tag ? ' (' + esc(tag) + ')' : ''}`;
-  return `<tr>
-    <td>${i + 1}</td>
-    <td>${assetLabel}</td>
-    <td>${statusHtml}</td>
-    <td class="fi-remark">${remark}</td>
-  </tr>`;
-}
-function buildFleetInfographicHtml(snapshot) {
-  const { reportDate, dateLabel, timeLabel, classOrder, perClass, classStats, exclAvail, exclMax, pct } = snapshot;
-  const classCardsHtml = classOrder.map(p => `
-    <div class="fi-class-card" style="border-color:${FLEET_INFOGRAPHIC_CLASS_COLORS[p]};">
-      <div class="fi-class-card-label" style="color:${FLEET_INFOGRAPHIC_CLASS_COLORS[p]};">${p} Class</div>
-      <div class="fi-class-card-value">${classStats[p].available} / ${classStats[p].max}</div>
-      <div class="fi-class-card-max">(Max - ${classStats[p].max})</div>
-    </div>`).join('');
-  const panelsHtml = classOrder.map(p => {
-    const color = FLEET_INFOGRAPHIC_CLASS_COLORS[p];
-    const rowsHtml = perClass[p].active.map((e, i) => fleetInfographicRowHtml(e.loco, e.bucket, e.status, i, reportDate)).join('');
-    return `
-    <div class="fi-panel">
-      <div class="fi-panel-head" style="background:${color};">
-        <span>${p} CLASS</span>
-        <span class="fi-panel-head-badge">${classStats[p].available} / ${classStats[p].max}</span>
-      </div>
-      <table class="fi-panel-table">
-        <thead><tr><th>No.</th><th>Locomotive</th><th>Status / Location</th><th>Remarks / ETR</th></tr></thead>
-        <tbody>${rowsHtml || '<tr><td colspan="4" class="dim">No locomotives</td></tr>'}</tbody>
-      </table>
-    </div>`;
-  }).join('');
-  return `
-  <div class="fi-poster">
-    <style>
-      .fi-poster{width:1536px;font-family:Arial,Helvetica,sans-serif;background:#0B1220;color:#0B1220;}
-      .fi-header{position:relative;overflow:hidden;padding:40px 48px 30px;background:linear-gradient(135deg,#0B1220 0%,#122A52 55%,#1B3C77 100%);color:#FFFFFF;}
-      .fi-gold-bar{position:absolute;top:-40%;right:-40px;width:260px;height:180%;background:linear-gradient(135deg,#F2C438,#D9A400);transform:skewX(-18deg);opacity:.92;z-index:0;}
-      .fi-loco-icon{position:absolute;top:22px;right:60px;z-index:1;}
-      .fi-title-wrap{position:relative;z-index:2;}
-      .fi-title{margin:0;font-size:52px;font-weight:800;letter-spacing:1px;text-transform:uppercase;}
-      .fi-title .fi-accent{color:#F2C438;}
-      .fi-subtitle{margin:2px 0 0;font-size:22px;font-weight:700;letter-spacing:3px;color:#CFE0FF;}
-      .fi-tagline{position:relative;z-index:2;margin-top:10px;font-style:italic;font-family:'Brush Script MT',cursive;font-size:20px;color:#F2C438;line-height:1.25;}
-      .fi-asat{position:relative;z-index:2;display:inline-block;margin-top:18px;background:#F2C438;color:#1B2A4A;font-weight:800;font-size:16px;padding:9px 18px;border-radius:8px;}
-      .fi-stats-row{display:flex;gap:20px;padding:28px 48px;background:#F4F6FA;align-items:stretch;}
-      .fi-ring-card,.fi-total-card{flex:0 0 220px;background:#FFFFFF;border-radius:12px;padding:16px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.08);}
-      .fi-stat-label{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#64748B;margin-bottom:8px;}
-      .fi-total-card{background:#1B3C77;color:#FFFFFF;display:flex;flex-direction:column;justify-content:center;}
-      .fi-total-card .fi-stat-label{color:#CFE0FF;}
-      .fi-total-value{font-size:34px;font-weight:800;}
-      .fi-total-max{font-size:13px;color:#CFE0FF;margin-top:2px;}
-      .fi-class-row{flex:1;}
-      .fi-class-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:8px;}
-      .fi-class-card{background:#FFFFFF;border:2px solid;border-radius:10px;padding:10px;text-align:center;}
-      .fi-class-card-label{font-weight:800;font-size:13px;}
-      .fi-class-card-value{font-size:22px;font-weight:800;color:#1B2A4A;}
-      .fi-class-card-max{font-size:11px;color:#64748B;}
-      .fi-panels{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:28px 48px 8px;background:#FFFFFF;}
-      .fi-panel{border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;}
-      .fi-panel-head{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;color:#FFFFFF;font-weight:800;font-size:13px;}
-      .fi-panel-head-badge{background:rgba(255,255,255,.25);border-radius:6px;padding:2px 8px;font-size:12px;}
-      .fi-panel-table{width:100%;border-collapse:collapse;font-size:11px;}
-      .fi-panel-table th{background:#EEF1F6;color:#475569;text-align:left;padding:6px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.03em;}
-      .fi-panel-table td{padding:6px 8px;border-top:1px solid #EEF1F6;vertical-align:top;color:#1B2A4A;}
-      .fi-remark{font-size:10.5px;color:#475569;}
-      .fi-pill{display:inline-block;border-radius:999px;padding:2px 8px;font-size:10.5px;font-weight:700;white-space:nowrap;}
-      .fi-pill-ok{background:#DCFCE7;color:#15803D;}
-      .fi-pill-bad{background:#FEE2E2;color:#B91C1C;}
-      .fi-footer{display:flex;justify-content:space-between;align-items:center;padding:20px 48px;background:#0B1220;color:#FFFFFF;}
-      .fi-footer-tag{font-weight:800;font-size:12px;letter-spacing:.04em;color:#F2C438;text-transform:uppercase;line-height:1.5;}
-      .fi-footer-icons{display:flex;gap:36px;}
-      .fi-footer-icon{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#CFE0FF;}
-      .fi-footer-icon svg{width:22px;height:22px;stroke:#F2C438;}
-      .fi-footer-script{font-style:italic;font-family:'Brush Script MT',cursive;font-size:18px;color:#F2C438;text-align:right;line-height:1.25;}
-    </style>
-    <div class="fi-header">
-      <div class="fi-gold-bar"></div>
-      <svg class="fi-loco-icon" viewBox="0 0 120 70" width="150" height="88">
-        <rect x="5" y="25" width="90" height="30" rx="6" fill="#F2C438"/>
-        <rect x="95" y="15" width="20" height="40" rx="4" fill="#F2C438"/>
-        <circle cx="25" cy="58" r="9" fill="#0B1220"/>
-        <circle cx="55" cy="58" r="9" fill="#0B1220"/>
-        <circle cx="85" cy="58" r="9" fill="#0B1220"/>
-        <circle cx="105" cy="52" r="4" fill="#FFFFFF"/>
-      </svg>
-      <div class="fi-title-wrap">
-        <h1 class="fi-title">Locomotive <span class="fi-accent">16 TAL</span></h1>
-        <div class="fi-subtitle">Status Report</div>
-      </div>
-      <div class="fi-tagline">Powering Connections<br>Moving Forward</div>
-      <div class="fi-asat">&#128197; AS AT: ${esc(dateLabel)} (${esc(timeLabel)})</div>
-    </div>
-    <div class="fi-stats-row">
-      <div class="fi-ring-card">
-        <div class="fi-stat-label">% Availability</div>
-        <canvas id="fleetInfographicRing" width="160" height="160"></canvas>
-      </div>
-      <div class="fi-total-card">
-        <div class="fi-stat-label">Total 16-TAL Exclude 19 Class</div>
-        <div class="fi-total-value">${exclAvail} / ${exclMax}</div>
-        <div class="fi-total-max">(Max - ${exclMax})</div>
-      </div>
-      <div class="fi-class-row">
-        <div class="fi-stat-label">Class Availability</div>
-        <div class="fi-class-cards">${classCardsHtml}</div>
-      </div>
-    </div>
-    <div class="fi-panels">${panelsHtml}</div>
-    <div class="fi-footer">
-      <div class="fi-footer-tag">Well Maintained<br>Further Together</div>
-      <div class="fi-footer-icons">
-        <div class="fi-footer-icon">${ICONS.wrench}<span>Safer Operations</span></div>
-        <div class="fi-footer-icon">${ICONS.reliability}<span>Higher Reliability</span></div>
-        <div class="fi-footer-icon">${ICONS.gauge}<span>Stronger Performance</span></div>
-      </div>
-      <div class="fi-footer-script">On Track<br>For A Better Tomorrow</div>
-    </div>
-  </div>`;
-}
-function drawFleetAvailabilityRing(canvasEl, pct) {
-  if (!canvasEl) return;
-  const size = canvasEl.width;
-  const ctx = canvasEl.getContext('2d');
-  const cx = size / 2, cy = size / 2, r = size / 2 - 14;
-  ctx.clearRect(0, 0, size, size);
-  ctx.lineWidth = 16;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
-  const frac = Math.max(0, Math.min(100, pct)) / 100;
-  ctx.strokeStyle = '#1E8449';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = '#1B2A4A';
-  ctx.font = 'bold 30px Arial';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(pct.toFixed(2) + '%', cx, cy);
-}
-function downloadFleetStatusInfographic() {
-  const reportDate = latestAvailabilityInfo().date || todayDateStr();
-  const snapshot = computeFleetStatusSnapshot(reportDate);
-  const container = document.createElement('div');
-  container.style.cssText = 'position:fixed;top:0;left:-10000px;';
-  container.innerHTML = buildFleetInfographicHtml(snapshot);
-  document.body.appendChild(container);
-  drawFleetAvailabilityRing(container.querySelector('#fleetInfographicRing'), snapshot.pct);
-  html2canvas(container.firstElementChild, { scale: 2, backgroundColor: '#0B1220' }).then(canvas => {
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `Locomotive-16-TAL-Status-${snapshot.dateLabel.replace(/\//g, '-')}.png`;
-    a.click();
-    container.remove();
-  }).catch(e => {
-    console.error('infographic export failed', e);
-    toast('Infographic export failed', true);
-    container.remove();
-  });
 }
 function currentDownAssetsForReport(reportDate) {
   const rows = [];
@@ -7731,10 +7543,7 @@ function openFleetStatusReportModal() {
   modal.innerHTML = `
     <div class="modal-head">
       <h2>Fleet Status Report</h2>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <button type="button" class="btn" id="fleetStatusInfographicBtn">Infographic</button>
-        <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
-      </div>
+      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
     </div>
     <div class="modal-body">
       <div class="field full">
@@ -7756,7 +7565,6 @@ function openFleetStatusReportModal() {
   document.getElementById('modalBackdrop').scrollTop = 0;
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
-  document.getElementById('fleetStatusInfographicBtn').addEventListener('click', downloadFleetStatusInfographic);
   document.getElementById('fleetStatusReportSaveBtn').addEventListener('click', async () => {
     const byField = { depoh: [], status: [], etr: [], percent: [] };
     document.querySelectorAll('#fleetStatusEtrRows .etr-input').forEach(inp => {
