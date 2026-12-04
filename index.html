@@ -6306,14 +6306,14 @@ function renderPeAnnualPlan2026() {
     else if (label === 'FAILED') { bg = '#FF1E1E'; color = '#000000'; }
     return `<td style="font-weight:700;font-size:10.5px;${bg ? `background:${bg};` : ''}color:${color};">${esc(label)}</td>`;
   };
-  const peCellHtml = (weeks, weekNum, held) => {
+  const peCellHtml = (weeks, weekNum, held, applyBlur = true) => {
     const type = weeks[weekNum];
     const isHeld = held.has(weekNum);
     if (!type && isHeld) {
       return `<td style="background:repeating-linear-gradient(45deg, var(--panel-3), var(--panel-3) 4px, transparent 4px, transparent 8px);"></td>`;
     }
     const bg = type ? (PE_ANNUAL_TYPE_BG[type] || 'var(--panel-3)') : '';
-    const blurStyle = isHeld ? 'filter:blur(2.5px);opacity:0.6;' : '';
+    const blurStyle = (isHeld && applyBlur) ? 'filter:blur(2.5px);opacity:0.6;' : '';
     const style = `${bg ? `background:${bg};` : ''}${type ? 'color:#0B1220;font-weight:700;font-size:10.5px;' : ''}${blurStyle}`;
     return `<td${style ? ` style="${style}"` : ''}>${type ? esc(type) + 'D' : ''}</td>`;
   };
@@ -6328,7 +6328,7 @@ function renderPeAnnualPlan2026() {
   const PE_ANNUAL_CLASS_COLORS = { '19 Class': ['#F2C438', '#3A2E00'], '23 Class': ['var(--blue)', '#FFFFFF'], '24 Class': ['var(--red)', '#FFFFFF'], '25 Class': ['#C4C5CA', '#2A2A2E'] };
   const PE_TYPES = ['PE15', 'PE30', 'PE45', 'PE180', 'PE360'];
 
-  const buildWallChartSection = (title, sourceKey, footerLabel, rowCountText) => {
+  const buildWallChartSection = (title, sourceKey, footerLabel, rowCountText, applyHeldBlur = true) => {
     const bodyHtml = peOrderedClasses.map(cls => {
       const group = peGroupMap.get(cls);
       const rowsHtml = group.map(r => `
@@ -6337,7 +6337,7 @@ function renderPeAnnualPlan2026() {
         ${sepCellHtml('td')}
         ${statusCellHtml(r.asset)}
         ${sepCellHtml('td')}
-        ${weekCellsHtml(w => peCellHtml(r[sourceKey], w.weekNum, r.heldWeeks), 'td')}
+        ${weekCellsHtml(w => peCellHtml(r[sourceKey], w.weekNum, r.heldWeeks, applyHeldBlur), 'td')}
       </tr>`).join('');
       const [dividerBg, dividerColor] = PE_ANNUAL_CLASS_COLORS[cls] || [];
       return `<tr class="pe-class-divider"><td colspan="${totalWeeks + leadColspan + monthGroups.length - 1}"${dividerBg ? ` style="background:${dividerBg};color:${dividerColor};"` : ''}>${esc(cls)} <span class="dim">(${group.length})</span></td></tr>${rowsHtml}`;
@@ -6399,7 +6399,8 @@ function renderPeAnnualPlan2026() {
   const planHtml = buildWallChartSection('Annual PE Plan', 'weeks', 'PE PLAN',
     `${PE_2026_REAL.length} locomotives &middot; ${totalWeeks} weeks (4 per month) &middot; source: official 2026 Masterplan spreadsheet &middot; read-only reference view`);
   const actualHtml = buildWallChartSection('Actual PE Completion (from PE Completion History)', 'actualWeeks', 'PE ACTUAL',
-    `${DATA.peHistory.length} completed PE record(s) &middot; source: PE Completion History (per locomotive, from the weekly Masterplan log) &middot; read-only reference view`);
+    `${DATA.peHistory.length} completed PE record(s) &middot; source: PE Completion History (per locomotive, from the weekly Masterplan log) &middot; read-only reference view`,
+    false);
 
   document.getElementById('content').innerHTML = actualHtml + planHtml;
 }
