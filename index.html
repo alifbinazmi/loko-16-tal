@@ -4847,6 +4847,11 @@ function kmSincePreviousFailureMap(rows = DATA.failures.filter(f => !f.parentRid
 function unscheduledCountForAsset(asset, yyyyMm) {
   return DATA.failures.filter(f => f.asset === asset && !f.parentRid && (!yyyyMm || monthKey(f.dateReceive) === yyyyMm)).length;
 }
+function failuresForAssetInRange(asset, startDate, endDate) {
+  return DATA.failures
+    .filter(f => f.asset === asset && !f.parentRid && f.dateReceive && f.dateReceive >= startDate && f.dateReceive <= endDate)
+    .sort((a, b) => (a.dateReceive || '').localeCompare(b.dateReceive || ''));
+}
 function dailyStatusEventCountsForMonth(yyyyMm) {
   const peByAsset = {}, unscheduledByAsset = {};
   DATA.locoPerf.forEach(l => { peByAsset[l.asset] = 0; unscheduledByAsset[l.asset] = 0; });
@@ -5322,10 +5327,31 @@ function hidePeHeldPopup() {
   if (popup) popup.hidden = true;
 }
 function showPeHeldPopup(cell) {
-  const { peType, peAsset, peWeek } = cell.dataset;
+  const { peType, peAsset, peWeek, peWeekStart, peWeekEnd } = cell.dataset;
   const popup = document.getElementById('peHeldPopup');
   popup.querySelector('.action-popup-meta').textContent = `Asset ${peAsset || '—'} · Week ${peWeek}`;
-  popup.querySelector('.action-popup-body').textContent = `${peType}D — recorded during a week this locomotive was also marked Repair or Failed.`;
+  const matches = failuresForAssetInRange(Number(peAsset), peWeekStart, peWeekEnd);
+  let bodyHtml;
+  if (matches.length) {
+    bodyHtml = matches.map((f, i) => {
+      const faultText = (f.reportByOps || f.reportByDepot || '').trim();
+      const ms = computeDowntimeMs(f);
+      const downtimeHtml = ms !== null ? `<div class="dim" style="font-size:10.5px;margin-top:4px;">Downtime: ${esc(formatDowntime(ms))}</div>` : '';
+      const remarkHtml = (f.remark && f.remark !== '-') ? `<div class="dim" style="font-size:10.5px;margin-top:4px;">Remark: ${esc(f.remark)}</div>` : '';
+      return `<div${i > 0 ? ' style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-soft);"' : ''}>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span class="badge badge-other">${esc(f.subSystem || '—')}</span>
+          <span class="dim" style="font-size:10.5px;">${esc(fmtDate(f.dateReceive))} · ${esc(f.depoh || '—')}</span>
+        </div>
+        <div style="margin-top:6px;">${faultText ? esc(faultText) : '<span class="dim">No fault description recorded.</span>'}</div>
+        ${downtimeHtml}${remarkHtml}
+        <button type="button" class="btn btn-ghost pe-held-view-report-btn" data-failure-idx="${DATA.failures.indexOf(f)}" style="margin-top:8px;font-size:11px;padding:6px 10px;">View full report</button>
+      </div>`;
+    }).join('');
+  } else {
+    bodyHtml = `No USW report is logged for this locomotive between ${esc(fmtDate(peWeekStart))} and ${esc(fmtDate(peWeekEnd))} — the Repair/Failed status may have been entered without a linked Unscheduled Report.`;
+  }
+  popup.querySelector('.action-popup-body').innerHTML = bodyHtml;
   popup.hidden = false;
   const rect = cell.getBoundingClientRect();
   const popupWidth = 340;
@@ -6337,7 +6363,7 @@ function renderPeAnnualPlan2026() {
     else if (label === 'FAILED') { bg = '#FF1E1E'; color = '#000000'; }
     return `<td style="font-weight:700;font-size:10.5px;${bg ? `background:${bg};` : ''}color:${color};">${esc(label)}</td>`;
   };
-  const peCellHtml = (weeks, weekNum, held, asset) => {
+  const peCellHtml = (weeks, weekNum, held, asset, days) => {
     const type = weeks[weekNum];
     const isHeld = held.has(weekNum);
     if (!type && isHeld) {
@@ -6347,7 +6373,7 @@ function renderPeAnnualPlan2026() {
     const blurStyle = isHeld ? 'filter:blur(2.5px);opacity:0.6;' : '';
     const style = `${bg ? `background:${bg};` : ''}${type ? 'color:#0B1220;font-weight:700;font-size:10.5px;' : ''}${blurStyle}${isHeld && type ? 'cursor:pointer;' : ''}`;
     const heldAttrs = (isHeld && type)
-      ? ` class="pe-held-cell" data-pe-type="${esc(type)}" data-pe-asset="${esc(asset)}" data-pe-week="${weekNum}" title="${esc(type)}D — recorded during a week this locomotive was also Repair/Failed"`
+      ? ` class="pe-held-cell" data-pe-type="${esc(type)}" data-pe-asset="${esc(asset)}" data-pe-week="${weekNum}" data-pe-week-start="${esc(days[0])}" data-pe-week-end="${esc(days[days.length - 1])}" title="${esc(type)}D — recorded during a week this locomotive was also Repair/Failed"`
       : '';
     return `<td${heldAttrs}${style ? ` style="${style}"` : ''}>${type ? esc(type) + 'D' : ''}</td>`;
   };
@@ -6371,7 +6397,7 @@ function renderPeAnnualPlan2026() {
         ${sepCellHtml('td')}
         ${statusCellHtml(r.asset)}
         ${sepCellHtml('td')}
-        ${weekCellsHtml(w => peCellHtml(r[sourceKey], w.weekNum, r.heldWeeks, r.asset), 'td')}
+        ${weekCellsHtml(w => peCellHtml(r[sourceKey], w.weekNum, r.heldWeeks, r.asset, w.days), 'td')}
       </tr>`).join('');
       const [dividerBg, dividerColor] = PE_ANNUAL_CLASS_COLORS[cls] || [];
       return `<tr class="pe-class-divider"><td colspan="${totalWeeks + leadColspan + monthGroups.length - 1}"${dividerBg ? ` style="background:${dividerBg};color:${dividerColor};"` : ''}>${esc(cls)} <span class="dim">(${group.length})</span></td></tr>${rowsHtml}`;
@@ -8101,6 +8127,8 @@ document.addEventListener('click', e => {
 });
 document.getElementById('peHeldPopupCloseBtn').addEventListener('click', hidePeHeldPopup);
 document.addEventListener('click', e => {
+  const viewBtn = e.target.closest('.pe-held-view-report-btn');
+  if (viewBtn) { hidePeHeldPopup(); openModal('failures', Number(viewBtn.dataset.failureIdx)); return; }
   const cell = e.target.closest('.pe-held-cell');
   if (cell) { showPeHeldPopup(cell); return; }
   const popup = document.getElementById('peHeldPopup');
