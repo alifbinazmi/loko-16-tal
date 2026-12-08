@@ -5429,11 +5429,11 @@ function effectiveStatusForReport(asset, dateStr) {
   if (direct) return { date: dateStr, value: direct };
   return mostRecentExplicitDailyEntry(asset, dateStr); // {date: null, value: ''} if no history at all
 }
-function project16talOpenStatusFor(asset, locoClass) {
+function project16talCompletedStatusFor(asset, locoClass) {
   const proj = PROJECT16TAL_CLASSES.find(p => p.id === locoClass);
   if (!proj || (proj.title !== 'Repaint' && proj.title !== 'Pipe Protection')) return null;
   const rec = DATA.project16tal[asset];
-  return (rec && rec.dateCompleted) ? null : proj.title;
+  return (rec && rec.dateCompleted) ? proj.title : null;
 }
 function markAssetForProject(assetText, title) {
   if (title === 'Repaint') return `*${assetText}*`;
@@ -5483,7 +5483,7 @@ function generateFleetStatusReport() {
       const stillInOverhaulPeriod = !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
       const checkbox = stillInOverhaulPeriod ? '☑️ ' : '';
       const available = bucket && bucket !== 'maintenance';
-      const assetMark = markAssetForProject(loco.asset, project16talOpenStatusFor(loco.asset, loco.class));
+      const assetMark = markAssetForProject(loco.asset, project16talCompletedStatusFor(loco.asset, loco.class));
       let line = `${i + 1}) ${checkbox}${assetMark}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
       if (!available) {
         const depoh = DATA.etrDepoh[loco.asset];
@@ -5506,7 +5506,7 @@ function generateFleetStatusReport() {
     lines.push('______________________________', '', 'INACTIVE ASSET', '');
     inactiveList.forEach((loco, i) => {
       const rec = DATA.assetFlags[loco.asset];
-      const assetMark = markAssetForProject(loco.asset, project16talOpenStatusFor(loco.asset, loco.class));
+      const assetMark = markAssetForProject(loco.asset, project16talCompletedStatusFor(loco.asset, loco.class));
       lines.push(`${i + 1}) ${assetMark} ❌`);
       (rec && rec.note ? rec.note.split('\n') : []).forEach(l => lines.push(l));
       lines.push('');
