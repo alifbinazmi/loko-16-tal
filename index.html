@@ -5429,6 +5429,17 @@ function effectiveStatusForReport(asset, dateStr) {
   if (direct) return { date: dateStr, value: direct };
   return mostRecentExplicitDailyEntry(asset, dateStr); // {date: null, value: ''} if no history at all
 }
+function project16talOpenStatusFor(asset, locoClass) {
+  const proj = PROJECT16TAL_CLASSES.find(p => p.id === locoClass);
+  if (!proj || (proj.title !== 'Repaint' && proj.title !== 'Pipe Protection')) return null;
+  const rec = DATA.project16tal[asset];
+  return (rec && rec.dateCompleted) ? null : proj.title;
+}
+function markAssetForProject(assetText, title) {
+  if (title === 'Repaint') return `*${assetText}*`;
+  if (title === 'Pipe Protection') return `_${assetText}_`;
+  return assetText;
+}
 function generateFleetStatusReport() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const now = new Date();
@@ -5472,7 +5483,8 @@ function generateFleetStatusReport() {
       const stillInOverhaulPeriod = !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
       const checkbox = stillInOverhaulPeriod ? '☑️ ' : '';
       const available = bucket && bucket !== 'maintenance';
-      let line = `${i + 1}) ${checkbox}${loco.asset}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
+      const assetMark = markAssetForProject(loco.asset, project16talOpenStatusFor(loco.asset, loco.class));
+      let line = `${i + 1}) ${checkbox}${assetMark}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
       if (!available) {
         const depoh = DATA.etrDepoh[loco.asset];
         if (depoh) line += ' ' + depoh;
@@ -5494,7 +5506,8 @@ function generateFleetStatusReport() {
     lines.push('______________________________', '', 'INACTIVE ASSET', '');
     inactiveList.forEach((loco, i) => {
       const rec = DATA.assetFlags[loco.asset];
-      lines.push(`${i + 1}) ${loco.asset} ❌`);
+      const assetMark = markAssetForProject(loco.asset, project16talOpenStatusFor(loco.asset, loco.class));
+      lines.push(`${i + 1}) ${assetMark} ❌`);
       (rec && rec.note ? rec.note.split('\n') : []).forEach(l => lines.push(l));
       lines.push('');
     });
@@ -5502,7 +5515,8 @@ function generateFleetStatusReport() {
 
   lines.push('______________________________', 'Legend:-',
     '☑️ - Still within overhaul period (not yet due)', 'FT - Full Tonnage',
-    '✅ - Available today', '❌ - Not available today', 'ETR - Estimate To Release');
+    '✅ - Available today', '❌ - Not available today', 'ETR - Estimate To Release',
+    '*123* - Repaint (Bold)', '_123_ - Pipe Protection (Italic)');
   return lines.join('\n');
 }
 function currentDownAssetsForReport(reportDate) {
