@@ -1088,6 +1088,16 @@ function computePe45StatusFor(asset, locoClass) {
   result.lastType = lastEntry ? lastEntry.type : null;
   return result;
 }
+/* An asset's "Last Overhaul" date (entered on its Asset Flag popup) resets the PE15/15/45/.../360
+   cycle count: only PE history completed after an overhaul counts toward the next cycle number, so
+   the sequence starts fresh at PE15 instead of picking up where the pre-overhaul count left off. */
+function parseOverhaulDate(s) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(String(s || '').trim());
+  if (!m) return null;
+  const y = m[3].length === 2 ? '20' + m[3] : m[3];
+  const d = new Date(`${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}T00:00:00`);
+  return isNaN(d) ? null : d;
+}
 function recomputePeSchedule() {
   DATA.peSchedule = PE_SCHEDULE_DATA.map(r => {
     const loco = DATA.locoPerf.find(l => l.asset === r.asset);
@@ -1095,8 +1105,10 @@ function recomputePeSchedule() {
     const live = computePeStatusFor(r.asset, locoClass);
     const live45 = computePe45StatusFor(r.asset, locoClass);
     const referenceDate = live.anchor || r.lastPE || r.nextPE;
-    const completedCount = DATA.peHistory.filter(h => h.asset === r.asset).length;
-    const cycle = completedCount + 1; // the next PE this locomotive is due for, counting its real completed history
+    const overhaulDate = parseOverhaulDate(DATA.assetFlags[r.asset] && DATA.assetFlags[r.asset].lastOverhaul);
+    const completedCount = DATA.peHistory.filter(h => h.asset === r.asset && h.date &&
+      (!overhaulDate || new Date(h.date + 'T00:00:00') > overhaulDate)).length;
+    const cycle = completedCount + 1; // the next PE this locomotive is due for, counting its real completed history since any overhaul reset
     const upcomingType = referenceDate ? peTypeForCycle(cycle, locoClass) : '\u2014';
     const upcomingDate = live.next || r.nextPE || (referenceDate ? computeUpcomingPeCycles(referenceDate, 1, cycle, locoClass)[0].date : null);
     const liveActive = live.status !== 'NO RECORD';
@@ -6926,6 +6938,7 @@ async function saveAssetFlag() {
     ok = ok && ok2;
   }
   if (!ok) return; // keep the popup open with the entered values so the user can retry Save
+  recomputePeSchedule(); // a changed lastOverhaul date can reset this asset's PE15/45/180/360 cycle count
   const cell = document.getElementById(`assetCell-${asset}`);
   if (cell) {
     const isCurrentlyInactive = effectiveDailyValue(asset, todayDateStr()) === 'INACTIVE';
