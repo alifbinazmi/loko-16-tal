@@ -6555,6 +6555,9 @@ function generatePe2027Schedule() {
   const weekLookup = peAnnualWeekLookup(monthGroups);
   const totalWeeks = monthGroups.reduce((n, g) => n + g.weeks.length, 0);
   const anchors = pe2027Pe360Anchors();
+  // These assets have their big-exam labels swapped, same as a few assets' real 2026 rows do
+  // relative to the naive formula (the "which half-year gets which label" is a depot call).
+  const PE_2027_SWAP_360_180 = new Set([24104]);
   const result = [];
   Object.entries(anchors).forEach(([assetStr, anchorDateStr]) => {
     const asset = Number(assetStr);
@@ -6564,11 +6567,16 @@ function generatePe2027Schedule() {
     const anchorWeek = PE_2027_WEEK_OVERRIDE[asset] || weekLookup[anchorDateStr];
     const weeks = {};
     if (anchorWeek) {
-      weeks[anchorWeek] = 'PE360';
       // PE180 sits 6 months (24 of the 48 weeks) to the other side of the year from PE360 —
       // matches the real spacing in every asset's 2026 masterplan row.
       const pe180Week = anchorWeek <= 24 ? anchorWeek + 24 : anchorWeek - 24;
-      weeks[pe180Week] = 'PE180';
+      if (PE_2027_SWAP_360_180.has(asset)) {
+        weeks[anchorWeek] = 'PE180';
+        weeks[pe180Week] = 'PE360';
+      } else {
+        weeks[anchorWeek] = 'PE360';
+        weeks[pe180Week] = 'PE180';
+      }
       // Fill the rest of the year with the repeating PE15/PE15/PE45 cadence, phased so both
       // big-exam weeks land on a would-be PE45 beat — matches every asset's real 2026 row.
       const parity = anchorWeek % 2;
