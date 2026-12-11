@@ -261,6 +261,15 @@
   .kpi-corner{position:absolute;bottom:10px;right:12px;width:16px;height:16px;opacity:.5;color:var(--accent,var(--brand));}
   .kpi-corner svg{width:100%;height:100%;}
 
+  .project16tal-card-row{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+  .project16tal-card{flex:1;min-width:140px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px;cursor:pointer;transition:border-color .12s,transform .12s;}
+  .project16tal-card:hover{border-color:var(--text-faint);transform:translateY(-1px);}
+  .project16tal-card.active{border-color:var(--accent,var(--brand));background:color-mix(in srgb, var(--accent, var(--brand)) 7%, var(--panel));}
+  .project16tal-card-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
+  .project16tal-card-progress-label{font-size:11px;color:var(--text-dim);margin-bottom:6px;}
+  .project16tal-card-progress-track{height:5px;border-radius:3px;background:var(--panel-2);overflow:hidden;}
+  .project16tal-card-progress-fill{height:100%;background:var(--accent,var(--brand));border-radius:3px;}
+
   .kpi-picker{
     position:absolute;top:100%;left:0;right:0;margin-top:6px;max-height:280px;overflow-y:auto;
     background:var(--panel-2);border:1px solid var(--border);border-radius:8px;
@@ -4411,13 +4420,25 @@ const PROJECT16TAL_CLASSES = [
 let project16talActiveClass = '19 Class';
 
 function project16talClassPillsHtml() {
-  return `<div class="subtab-row">
-    ${PROJECT16TAL_CLASSES.map(c => `<button type="button" class="subtab-btn ${project16talActiveClass === c.id ? 'active' : ''}" data-class="${esc(c.id)}">${esc(c.id)}</button>`).join('')}
+  const log = DATA.project16tal || {};
+  return `<div class="project16tal-card-row">
+    ${PROJECT16TAL_CLASSES.map(c => {
+      const assets = DATA.locoPerf.filter(l => l.class === c.id).map(l => l.asset);
+      const completed = assets.filter(a => log[a] && log[a].dateCompleted).length;
+      const total = assets.length;
+      const pct = total ? Math.round(completed / total * 100) : 0;
+      const active = project16talActiveClass === c.id;
+      return `<div class="project16tal-card ${active ? 'active' : ''}" data-class="${esc(c.id)}">
+        <div class="project16tal-card-title">${esc(c.id)}</div>
+        <div class="project16tal-card-progress-label">${completed}/${total} done</div>
+        <div class="project16tal-card-progress-track"><div class="project16tal-card-progress-fill" style="width:${pct}%;"></div></div>
+      </div>`;
+    }).join('')}
   </div>`;
 }
 function wireProject16talClassPills() {
-  document.querySelectorAll('.subtab-row .subtab-btn[data-class]').forEach(btn => {
-    btn.addEventListener('click', () => { project16talActiveClass = btn.dataset.class; renderProject16Tal(); });
+  document.querySelectorAll('.project16tal-card[data-class]').forEach(card => {
+    card.addEventListener('click', () => { project16talActiveClass = card.dataset.class; renderProject16Tal(); });
   });
 }
 
