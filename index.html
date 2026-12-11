@@ -6577,22 +6577,24 @@ function generatePe2027Schedule() {
         weeks[anchorWeek] = 'PE360';
         weeks[pe180Week] = 'PE180';
       }
-      // Fill the rest of the year with the repeating PE15/PE15/PE45 cadence, phased so both
-      // big-exam weeks land on a would-be PE45 beat — matches every asset's real 2026 row.
-      const parity = anchorWeek % 2;
-      const sameParityWeeks = [];
-      for (let w = parity === 0 ? 2 : 1; w <= totalWeeks; w += 2) sameParityWeeks.push(w);
-      const anchorIdx = sameParityWeeks.indexOf(anchorWeek);
-      const pe180Idx = sameParityWeeks.indexOf(pe180Week);
-      // The slot right after each big exam stays blank — the 2-week colspan already swallowed
-      // the usual opposite-parity blank column, so without this the next PE15 would sit flush
-      // against the exam block instead of getting the same 1-week gap every other transition has.
-      const gapIdx = new Set([anchorIdx + 1, pe180Idx + 1]);
-      sameParityWeeks.forEach((w, i) => {
-        if (w === anchorWeek || w === pe180Week || gapIdx.has(i)) return;
-        const rem = (((i - anchorIdx) % 3) + 3) % 3;
-        weeks[w] = rem === 0 ? 'PE45' : 'PE15';
-      });
+      // Fill the rest of the year by walking sequentially (in real week numbers, not a fixed
+      // parity) in three arcs: backward from the earlier big exam to week 1, forward from the
+      // earlier to the later big exam, and forward from the later big exam to year-end. Each
+      // forward arc's first step is +3 (the exam's 2 spanned weeks + exactly 1 gap week) so the
+      // next PE15 gets the same 1-week breathing room every other transition already has; the
+      // backward arc uses a plain 2-week step since no gap was asked for going into an exam.
+      const earlier = Math.min(anchorWeek, pe180Week);
+      const later = Math.max(anchorWeek, pe180Week);
+      const cycleType = cycle => (cycle % 3 === 0 ? 'PE45' : 'PE15');
+
+      let cursor = earlier - 2, cycle = 1;
+      while (cursor >= 1) { weeks[cursor] = cycleType(cycle); cursor -= 2; cycle++; }
+
+      cursor = earlier + 3; cycle = 1;
+      while (cursor < later) { weeks[cursor] = cycleType(cycle); cursor += 2; cycle++; }
+
+      cursor = later + 3; cycle = 1;
+      while (cursor <= totalWeeks) { weeks[cursor] = cycleType(cycle); cursor += 2; cycle++; }
     }
     result.push({ class: locoClass, asset, weeks });
   });
