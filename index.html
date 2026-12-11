@@ -6551,7 +6551,9 @@ const PE_2027_WEEK_OVERRIDE = {
    handles them generically. */
 function generatePe2027Schedule() {
   const year = 2027;
-  const weekLookup = peAnnualWeekLookup(peAnnualYearWeeks(year));
+  const monthGroups = peAnnualYearWeeks(year);
+  const weekLookup = peAnnualWeekLookup(monthGroups);
+  const totalWeeks = monthGroups.reduce((n, g) => n + g.weeks.length, 0);
   const anchors = pe2027Pe360Anchors();
   const result = [];
   Object.entries(anchors).forEach(([assetStr, anchorDateStr]) => {
@@ -6567,6 +6569,17 @@ function generatePe2027Schedule() {
       // matches the real spacing in every asset's 2026 masterplan row.
       const pe180Week = anchorWeek <= 24 ? anchorWeek + 24 : anchorWeek - 24;
       weeks[pe180Week] = 'PE180';
+      // Fill the rest of the year with the repeating PE15/PE15/PE45 cadence, phased so both
+      // big-exam weeks land on a would-be PE45 beat — matches every asset's real 2026 row.
+      const parity = anchorWeek % 2;
+      const sameParityWeeks = [];
+      for (let w = parity === 0 ? 2 : 1; w <= totalWeeks; w += 2) sameParityWeeks.push(w);
+      const anchorIdx = sameParityWeeks.indexOf(anchorWeek);
+      sameParityWeeks.forEach((w, i) => {
+        if (w === anchorWeek || w === pe180Week) return;
+        const rem = (((i - anchorIdx) % 3) + 3) % 3;
+        weeks[w] = rem === 0 ? 'PE45' : 'PE15';
+      });
     }
     result.push({ class: locoClass, asset, weeks });
   });
