@@ -6537,15 +6537,11 @@ const PE_2027_WEEK_OVERRIDE = {
   24115: 31,
   25112: 39,
   24121: 47,
-};
-// Weeks a locomotive is planned to be in repair in 2027 — shown with the same
-// hatched/blurred "held" cell treatment already used for logged Repair/Failed weeks.
-const PE_2027_REPAIR_WEEKS = {
-  25111: [4, 5],
-  25205: [4, 5],
-  25108: [6, 7, 11, 12],
-  25203: [10, 11],
-  24112: [16, 17],
+  25111: 4,
+  25205: 4,
+  25108: 6,
+  25203: 10,
+  24112: 16,
 };
 /* Plots only the PE360 anchor week per asset (either the manual override above, or the week
    containing its computed anchor date from pe2027Pe360Anchors) — no PE15/PE45/PE180 filler.
@@ -6620,7 +6616,6 @@ function renderPeAnnualPlan2027() {
   });
   peGroupMap.forEach(group => group.forEach(r => {
     r.heldWeeks = peAnnualHeldWeeks(r.asset, locoClassPrefix(r), weekLookup, todayStr, 2027);
-    (PE_2027_REPAIR_WEEKS[r.asset] || []).forEach(w => r.heldWeeks.add(w));
     const actualWeeks = {};
     (peHistoryByAsset.get(r.asset) || []).forEach(h => {
       const wn = weekLookup[h.date];
