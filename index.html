@@ -1847,45 +1847,46 @@ function drillIncidentsFailByMonth(monthStr) {
 
 /* ---------- KPI card month-picker ---------- */
 let kpiSelectedMonth = { failures: null, incidents: null, langgar: null, incidentsFail: null, availability: null, reliability: null, pe: null, running: null, topSubsystem: null };
+let dashboardYear = '2026';
 function kpiMonthOptions(metric) {
   if (metric === 'failures') {
     const counts = {};
-    countableFailures().forEach(f => { const k = monthKey(f.dateReceive); if (k) counts[k] = (counts[k] || 0) + 1; });
+    countableFailures().forEach(f => { const k = monthKey(f.dateReceive); if (k && k.startsWith(dashboardYear)) counts[k] = (counts[k] || 0) + 1; });
     return Object.keys(counts).sort().map(k => ({ key: k, label: monthLabel(k), count: counts[k] }));
   }
   if (metric === 'incidents' || metric === 'incidentsFail') {
     const base = DATA.incidents.filter(i => i.asset);
     const src = metric === 'incidentsFail' ? base.filter(i => (i.status || '').toUpperCase() === 'FAIL') : base;
     const counts = {};
-    src.forEach(i => { if (i.month) counts[i.month] = (counts[i.month] || 0) + 1; });
+    src.forEach(i => { if (i.month && i.month.startsWith(dashboardYear)) counts[i.month] = (counts[i.month] || 0) + 1; });
     return Object.keys(counts).sort((a, b) => incidentMonthSortKey(a) - incidentMonthSortKey(b))
       .map(m => ({ key: m, label: incidentMonthShortLabel(m), count: counts[m] }));
   }
   if (metric === 'langgar') {
     const counts = {};
-    DATA.langgar.forEach(l => { const k = monthKey(l.tarikh); if (k) counts[k] = (counts[k] || 0) + 1; });
+    DATA.langgar.forEach(l => { const k = monthKey(l.tarikh); if (k && k.startsWith(dashboardYear)) counts[k] = (counts[k] || 0) + 1; });
     return Object.keys(counts).sort().map(k => ({ key: k, label: monthLabel(k), count: counts[k] }));
   }
   if (metric === 'availability') {
-    return availabilityTrackedMonths().map(m => ({ key: m, label: monthLabel(m), count: computeDailyAvailabilityAverage(m) }));
+    return availabilityTrackedMonths().filter(m => m.startsWith(dashboardYear)).map(m => ({ key: m, label: monthLabel(m), count: computeDailyAvailabilityAverage(m) }));
   }
   if (metric === 'reliability') {
-    return reliabilityTrackedMonths().map(m => {
+    return reliabilityTrackedMonths().filter(m => m.startsWith(dashboardYear)).map(m => {
       const km = computeMkbfKm(m);
       return { key: m, label: monthLabel(m), count: km === null ? '\u2014' : fmtKm(km) };
     });
   }
   if (metric === 'running') {
-    return getTrackedMonthsWithData().map(m => ({ key: m, label: monthLabel(m), count: fmtKm(dailyStatusFleetKmForMonth(m)) }));
+    return getTrackedMonthsWithData().filter(m => m.startsWith(dashboardYear)).map(m => ({ key: m, label: monthLabel(m), count: fmtKm(dailyStatusFleetKmForMonth(m)) }));
   }
   if (metric === 'pe') {
     const counts = {};
-    DATA.peHistory.forEach(h => { if (h.date) { const k = monthKey(h.date); if (k) counts[k] = (counts[k] || 0) + 1; } });
+    DATA.peHistory.forEach(h => { if (h.date) { const k = monthKey(h.date); if (k && k.startsWith(dashboardYear)) counts[k] = (counts[k] || 0) + 1; } });
     return Object.keys(counts).sort().map(m => ({ key: m, label: monthLabel(m), count: counts[m] }));
   }
   if (metric === 'topSubsystem') {
     const months = new Set();
-    countableFailures().forEach(f => { const k = monthKey(f.dateReceive); if (k) months.add(k); });
+    countableFailures().forEach(f => { const k = monthKey(f.dateReceive); if (k && k.startsWith(dashboardYear)) months.add(k); });
     return [...months].sort().map(m => {
       const top = topSubsystemForMonth(m);
       return { key: m, label: monthLabel(m), count: top ? top.key : '—' };
@@ -2339,7 +2340,9 @@ function topEntry(totals) {
   return sorted.length ? { key: sorted[0][0], count: sorted[0][1] } : null;
 }
 function topSubsystemForMonth(mKey) {
-  const rows = (!mKey || mKey === 'all') ? countableFailures() : countableFailures().filter(f => monthKey(f.dateReceive) === mKey);
+  const rows = (!mKey || mKey === 'all')
+    ? countableFailures().filter(f => (monthKey(f.dateReceive) || '').startsWith(dashboardYear))
+    : countableFailures().filter(f => monthKey(f.dateReceive) === mKey);
   return topEntry(computeSubsystemTotals(rows));
 }
 function topSubsystemAllTime() {
@@ -2520,9 +2523,9 @@ function computePeTypeMonthTotals(rows = DATA.peHistory) {
   return { types, byTypeMonth };
 }
 function buildOrderedKpiCards() {
-  const totalFailures = countableFailures().length;
-  const totalIncidents = DATA.incidents.filter(i => i.asset).length;
-  const totalLanggar = DATA.langgar.length;
+  const totalFailures = countableFailures().filter(f => (monthKey(f.dateReceive) || '').startsWith(dashboardYear)).length;
+  const totalIncidents = DATA.incidents.filter(i => i.asset && i.month && i.month.startsWith(dashboardYear)).length;
+  const totalLanggar = DATA.langgar.filter(l => (monthKey(l.tarikh) || '').startsWith(dashboardYear)).length;
 
   const failuresV = kpiMetricValue('failures', totalFailures);
   const incidentsV = kpiMetricValue('incidents', totalIncidents);
@@ -2534,14 +2537,14 @@ function buildOrderedKpiCards() {
     return `<span class="kpi-foot-link" data-kpi-action="view" data-kpi="${metric}">View records &rarr;</span><span class="kpi-foot-clear" data-kpi-action="clear" data-kpi="${metric}">${isAll ? '&lsaquo; latest month' : '&times; all months'}</span>`;
   };
 
-  const availMonths = availabilityTrackedMonths();
+  const availMonths = availabilityTrackedMonths().filter(m => m.startsWith(dashboardYear));
   const latestAvailMonth = availMonths[availMonths.length - 1];
   const availV = kpiMetricValue('availability', computeDailyAvailabilityAverage(latestAvailMonth));
   const availShownMonth = availV.key && availV.key !== 'ALL' ? availV.key : latestAvailMonth;
   const availTarget = availabilityTargetForMonth(availShownMonth);
   const availPass = availV.count >= availTarget;
 
-  const relMonths = reliabilityTrackedMonths();
+  const relMonths = reliabilityTrackedMonths().filter(m => m.startsWith(dashboardYear));
   const latestRelMonth = relMonths[relMonths.length - 1];
   const latestMkbf = computeMkbfKm(latestRelMonth);
   const mkbfV = kpiMetricValue('reliability', latestMkbf === null ? '\u2014' : fmtKm(latestMkbf));
@@ -2549,12 +2552,14 @@ function buildOrderedKpiCards() {
   const mkbfPass = typeof mkbfV.count === 'number' ? mkbfV.count >= MKBF_TARGET_KM : (computeMkbfKm(mkbfShownMonth) || 0) >= MKBF_TARGET_KM;
 
   const peMonthCountsAll = {};
-  DATA.peHistory.forEach(h => { if (h.date) { const k = monthKey(h.date); if (k) peMonthCountsAll[k] = (peMonthCountsAll[k] || 0) + 1; } });
-  const peAchievedPct = Math.round((PE_PLAN_SUMMARY.actual / PE_PLAN_SUMMARY.plan) * 1000) / 10;
+  DATA.peHistory.forEach(h => { if (h.date) { const k = monthKey(h.date); if (k && k.startsWith(dashboardYear)) peMonthCountsAll[k] = (peMonthCountsAll[k] || 0) + 1; } });
   const peTotalCompletions = Object.values(peMonthCountsAll).reduce((a, b) => a + b, 0);
-  const peV = kpiMetricValue('pe', peAchievedPct);
+  // PE_PLAN_SUMMARY is a hardcoded 2026 plan/actual tally with no 2027 equivalent — 2027 shows the
+  // raw completed count instead of a percentage, since there's no real plan target to divide by yet.
+  const peAchievedPct = dashboardYear === '2026' ? Math.round((PE_PLAN_SUMMARY.actual / PE_PLAN_SUMMARY.plan) * 1000) / 10 : null;
+  const peV = kpiMetricValue('pe', peAchievedPct != null ? peAchievedPct : peTotalCompletions);
 
-  const trackedRunningMonths = getTrackedMonthsWithData();
+  const trackedRunningMonths = getTrackedMonthsWithData().filter(m => m.startsWith(dashboardYear));
   const latestRunningMonth = trackedRunningMonths[trackedRunningMonths.length - 1] || latestRelMonth;
   const runningV = kpiMetricValue('running', fmtKm(dailyStatusFleetKmForMonth(latestRunningMonth)));
 
@@ -2574,10 +2579,10 @@ function buildOrderedKpiCards() {
         <div class="kpi-corner">${ICONS.reliability}</div>
       </div>`,
     pe: `
-      <div class="kpi" style="--accent:${peAchievedPct >= 80 ? 'var(--green)' : peAchievedPct >= 50 ? 'var(--amber)' : 'var(--red)'};" data-kpi="pe" data-nav-view="masterplan">
+      <div class="kpi" style="--accent:${peAchievedPct == null ? 'var(--blue)' : (peAchievedPct >= 80 ? 'var(--green)' : peAchievedPct >= 50 ? 'var(--amber)' : 'var(--red)')};" data-kpi="pe" data-nav-view="masterplan">
         <div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>Periodic Examination (PE)</span>${kpiMonthSelectHtml('pe')}</div>
-        <div class="kpi-value">${kpiNumHtml(peV.key && peV.key !== 'ALL' ? peV.count : peAchievedPct)}<small>${peV.key && peV.key !== 'ALL' ? ' completed' : '%'}</small></div>
-        <div class="kpi-foot">${kpiFootHtml('pe', PE_PLAN_SUMMARY.actual + ' of ' + PE_PLAN_SUMMARY.plan + ' planned PE tasks, YTD', peV)}</div>
+        <div class="kpi-value">${kpiNumHtml(peV.key && peV.key !== 'ALL' ? peV.count : (peAchievedPct == null ? peTotalCompletions : peAchievedPct))}<small>${(peV.key && peV.key !== 'ALL') || peAchievedPct == null ? ' completed' : '%'}</small></div>
+        <div class="kpi-foot">${kpiFootHtml('pe', peAchievedPct == null ? (peTotalCompletions + ' PE tasks completed in ' + dashboardYear) : (PE_PLAN_SUMMARY.actual + ' of ' + PE_PLAN_SUMMARY.plan + ' planned PE tasks, YTD'), peV)}</div>
         <div class="kpi-corner">${ICONS.masterplan}</div>
       </div>`,
     failures: `
@@ -2605,7 +2610,7 @@ function buildOrderedKpiCards() {
       <div class="kpi" style="--accent:var(--indigo)" data-kpi="langgar" data-nav-view="langgar">
         <div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>16-TAL Accidents</span>${kpiMonthSelectHtml('langgar')}</div>
         <div class="kpi-value">${kpiNumHtml(langgarV.count)}</div>
-        <div class="kpi-foot">${kpiFootHtml('langgar', 'Wilayah Timur, 01/01&ndash;31/12/2026', langgarV)}</div>
+        <div class="kpi-foot">${kpiFootHtml('langgar', 'Wilayah Timur, 01/01&ndash;31/12/' + dashboardYear, langgarV)}</div>
         <div class="kpi-corner">${ICONS.langgar}</div>
       </div>`,
     topSubsystem: (() => {
@@ -2650,12 +2655,14 @@ function syncChartScrollMargin() {
 }
 window.addEventListener('resize', syncChartScrollMargin);
 function renderDashboard(animate = true) {
-  const ssTotals = computeSubsystemTotals(countableFailures());
-  const assetTotals = computeAssetTotals(countableFailures());
+  const yearFailures = countableFailures().filter(f => (monthKey(f.dateReceive) || '').startsWith(dashboardYear));
+  const ssTotals = computeSubsystemTotals(yearFailures);
+  const assetTotals = computeAssetTotals(yearFailures);
 
   document.getElementById('content').innerHTML = `
     <div class="fleet-overview-sticky">
       <div class="section-eyebrow">Fleet Overview</div>
+      ${dashboardYearSwitchHtml()}
       ${renderDashboardKpiGridsHtml()}
     </div>
 
@@ -2679,6 +2686,7 @@ function renderDashboard(animate = true) {
     </div>
   `;
   wireKpiCards();
+  wireDashboardYearSwitch();
   syncChartScrollMargin();
   drawDashboardCharts(ssTotals, assetTotals, animate);
   if (animate) animateKpiNumbers(document.getElementById('content'));
@@ -3186,7 +3194,7 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
   if (chartSubsystemTitleEl) chartSubsystemTitleEl.addEventListener('click', () => setView('subsystem'));
 
   const monthCounts = {};
-  countableFailures().forEach(f => { const k = monthKey(f.dateReceive); if (k) monthCounts[k] = (monthCounts[k] || 0) + 1; });
+  countableFailures().forEach(f => { const k = monthKey(f.dateReceive); if (k && k.startsWith(dashboardYear)) monthCounts[k] = (monthCounts[k] || 0) + 1; });
   const monthKeys = Object.keys(monthCounts).sort();
   drawLine('chartMonthly', monthKeys.map(monthLabel), monthKeys.map(k => monthCounts[k]), COLORS.catOrange, {
     rotate: false,
@@ -3199,7 +3207,7 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
   if (chartMonthlyTitleEl) chartMonthlyTitleEl.addEventListener('click', () => setView('failures'));
 
   const incMonthCounts = {};
-  DATA.incidents.forEach(i => { if (i.month && i.asset) incMonthCounts[i.month] = (incMonthCounts[i.month] || 0) + 1; });
+  DATA.incidents.forEach(i => { if (i.month && i.asset && i.month.startsWith(dashboardYear)) incMonthCounts[i.month] = (incMonthCounts[i.month] || 0) + 1; });
   const incMonths = Object.keys(incMonthCounts).sort((a, b) => incidentMonthSortKey(a) - incidentMonthSortKey(b));
   draw('chartMonthlyIncidents', incMonths.map(incidentMonthShortLabel), incMonths.map(m => incMonthCounts[m]), COLORS.catAqua, {
     rotate: false,
@@ -3223,7 +3231,7 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
     });
   });
 
-  const availMonths = availabilityTrackedMonths();
+  const availMonths = availabilityTrackedMonths().filter(m => m.startsWith(dashboardYear));
   const availData = availMonths.map(m => ({ month: m, value: computeDailyAvailabilityAverage(m), target: availabilityTargetForMonth(m) }));
   drawLine('chartDashAvailability', availData.map(a => monthLabel(a.month)), availData.map(a => a.value),
     availData.map(a => a.value >= a.target ? COLORS.green : COLORS.red),
@@ -3232,7 +3240,7 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
   const availTitleEl = document.getElementById('chartDashAvailabilityTitle');
   if (availTitleEl) availTitleEl.addEventListener('click', () => setView('availability'));
 
-  const relMonths = reliabilityTrackedMonths();
+  const relMonths = reliabilityTrackedMonths().filter(m => m.startsWith(dashboardYear));
   const mkbfData = relMonths.map(m => computeMkbfKm(m) || 0);
   drawLine('chartDashReliability', relMonths.map(monthLabel), mkbfData,
     mkbfData.map(v => v >= MKBF_TARGET_KM ? COLORS.green : COLORS.red),
@@ -3242,7 +3250,7 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
   if (chartDashReliabilityTitleEl) chartDashReliabilityTitleEl.addEventListener('click', () => setView('reliability'));
 
   const peMonthCounts = {};
-  DATA.peHistory.forEach(h => { if (h.date) { const k = monthKey(h.date); if (k) peMonthCounts[k] = (peMonthCounts[k] || 0) + 1; } });
+  DATA.peHistory.forEach(h => { if (h.date) { const k = monthKey(h.date); if (k && k.startsWith(dashboardYear)) peMonthCounts[k] = (peMonthCounts[k] || 0) + 1; } });
   const peMonthKeys = Object.keys(peMonthCounts).sort();
   draw('chartDashPe', peMonthKeys.map(monthLabel), peMonthKeys.map(k => peMonthCounts[k]), COLORS.catBlue,
     { rotate: false, onClick: () => setView('masterplan'), showValues: true, yMin: 0, yMax: 50, ySteps: 10 });
@@ -4242,6 +4250,28 @@ function wireToggleSwitch() {
       setView(currentView === a ? b : a);
     });
   });
+}
+function dashboardYearSwitchHtml() {
+  return `<div class="toggle-switch" style="margin-bottom:10px;">
+    <button type="button" class="toggle-switch-label ${dashboardYear === '2026' ? 'active' : ''}" data-dashboard-year="2026">2026</button>
+    <div class="toggle-switch-track" data-dashboard-year-track>
+      <div class="toggle-switch-thumb ${dashboardYear === '2026' ? '' : 'right'}"></div>
+    </div>
+    <button type="button" class="toggle-switch-label ${dashboardYear === '2027' ? 'active' : ''}" data-dashboard-year="2027">2027</button>
+  </div>`;
+}
+function setDashboardYear(year) {
+  if (year === dashboardYear) return;
+  dashboardYear = year;
+  Object.keys(kpiSelectedMonth).forEach(k => { kpiSelectedMonth[k] = null; });
+  renderDashboard();
+}
+function wireDashboardYearSwitch() {
+  document.querySelectorAll('[data-dashboard-year]').forEach(btn => {
+    btn.addEventListener('click', () => setDashboardYear(btn.dataset.dashboardYear));
+  });
+  const track = document.querySelector('[data-dashboard-year-track]');
+  if (track) track.addEventListener('click', () => setDashboardYear(dashboardYear === '2026' ? '2027' : '2026'));
 }
 function segmentedSliderHtml(options) {
   const n = options.length;
