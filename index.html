@@ -6561,7 +6561,13 @@ function generatePe2027Schedule() {
     if (!locoClass) return;
     const anchorWeek = PE_2027_WEEK_OVERRIDE[asset] || weekLookup[anchorDateStr];
     const weeks = {};
-    if (anchorWeek) weeks[anchorWeek] = 'PE360';
+    if (anchorWeek) {
+      weeks[anchorWeek] = 'PE360';
+      // PE180 sits 6 months (24 of the 48 weeks) to the other side of the year from PE360 —
+      // matches the real spacing in every asset's 2026 masterplan row.
+      const pe180Week = anchorWeek <= 24 ? anchorWeek + 24 : anchorWeek - 24;
+      weeks[pe180Week] = 'PE180';
+    }
     result.push({ class: locoClass, asset, weeks });
   });
   return result.sort((a, b) => a.asset - b.asset);
