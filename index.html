@@ -6574,9 +6574,13 @@ function renderPeAnnualPlan2027() {
   const todayStr = todayDateStr();
 
   const sepCellHtml = tag => `<${tag} style="width:6px;padding:0;background:var(--border-soft);border-left:1px solid var(--border);border-right:1px solid var(--border);"></${tag}>`;
-  const weekCellsHtml = (cellFn, sepTag) => monthGroups.map((g, gi) => {
+  // skipSet (per row) may carry a `sep-after-${weekNum}` sentinel, set when a big exam's colspan
+  // needs to swallow the separator after that month's last week to span into the next month.
+  const weekCellsHtml = (cellFn, sepTag, skipSet) => monthGroups.map((g, gi) => {
     const cells = g.weeks.map(cellFn).join('');
-    const sep = gi < monthGroups.length - 1 ? sepCellHtml(sepTag) : '';
+    const lastWeekNum = g.weeks[g.weeks.length - 1].weekNum;
+    const suppressSep = skipSet && skipSet.has(`sep-after-${lastWeekNum}`);
+    const sep = (gi < monthGroups.length - 1 && !suppressSep) ? sepCellHtml(sepTag) : '';
     return cells + sep;
   }).join('');
 
@@ -6651,18 +6655,21 @@ function renderPeAnnualPlan2027() {
       : '';
     return `<td${heldAttrs}${style ? ` style="${style}"` : ''}>${type ? esc(type) + 'D' : ''}</td>`;
   };
-  // PE180/PE360 occupy 2 week-columns instead of 1, since those are the bigger exams — skipped
-  // here when the due week is the last week of its month, so the colspan never swallows the
-  // decorative month-separator cell between week blocks.
+  // PE180/PE360 occupy 2 week-columns instead of 1, since those are the bigger exams. When the
+  // due week is the last week of its month, the colspan additionally swallows the decorative
+  // month-separator cell (colspan 3, not 2) so the 2-week block still spans into next month's
+  // first week instead of being cut short at the separator.
   const peCellHtmlSpanned = (weeks, weekNum, held, asset, days, skipSet) => {
     if (skipSet.has(weekNum)) return '';
     const type = weeks[weekNum];
     const isBig = type === 'PE180' || type === 'PE360';
     const atMonthEnd = weekNum % 4 === 0;
-    const span = (isBig && !atMonthEnd && weekNum < totalWeeks && !weeks[weekNum + 1]) ? 2 : 1;
-    if (span === 2) skipSet.add(weekNum + 1);
+    const canSpan = isBig && weekNum < totalWeeks && !weeks[weekNum + 1];
+    const span = canSpan ? (atMonthEnd ? 3 : 2) : 1;
+    if (span >= 2) skipSet.add(weekNum + 1);
+    if (span === 3) skipSet.add(`sep-after-${weekNum}`);
     const cell = peCellHtml(weeks, weekNum, held, asset, days);
-    return span === 2 ? cell.replace('<td', '<td colspan="2"') : cell;
+    return span > 1 ? cell.replace('<td', `<td colspan="${span}"`) : cell;
   };
 
   const monthHeaderHtml = monthGroups.map((g, gi) => {
@@ -6682,7 +6689,7 @@ function renderPeAnnualPlan2027() {
         const skipSet = new Set();
         const cells = weekCellsHtml(w => spanBigExams
           ? peCellHtmlSpanned(r[sourceKey], w.weekNum, r.heldWeeks, r.asset, w.days, skipSet)
-          : peCellHtml(r[sourceKey], w.weekNum, r.heldWeeks, r.asset, w.days), 'td');
+          : peCellHtml(r[sourceKey], w.weekNum, r.heldWeeks, r.asset, w.days), 'td', spanBigExams ? skipSet : undefined);
         return `
       <tr>
         <td>${esc(r.asset)}</td>
