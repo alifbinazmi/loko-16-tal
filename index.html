@@ -6537,9 +6537,7 @@ function pe2027Pe360Anchors() {
    handles them generically. */
 function generatePe2027Schedule() {
   const year = 2027;
-  const monthGroups = peAnnualYearWeeks(year);
-  const weekLookup = peAnnualWeekLookup(monthGroups);
-  const totalWeeks = monthGroups.reduce((n, g) => n + g.weeks.length, 0);
+  const weekLookup = peAnnualWeekLookup(peAnnualYearWeeks(year));
   const anchors = pe2027Pe360Anchors();
   const result = [];
   Object.entries(anchors).forEach(([assetStr, anchorDateStr]) => {
@@ -6547,28 +6545,10 @@ function generatePe2027Schedule() {
     const loco = DATA.locoPerf.find(l => l.asset === asset);
     const locoClass = loco ? loco.class : null;
     if (!locoClass) return;
-    // Step in week-column space (always +2 per ordinary cycle), not calendar days — a 15-day
-    // step mapped through the month's 7/8-day week buckets would otherwise sometimes land only
-    // 1 column over instead of 2 (most visible in January). Only the forced PE360 anchor itself
-    // keeps using the exact due date.
+    // Only the PE360 anchor itself is plotted — no computed PE15/PE45/PE180 filler around it.
     const anchorWeek = weekLookup[anchorDateStr];
     const weeks = {};
-    if (anchorWeek) {
-      let cycle = 1, weekPos = 1;
-      while (weekPos < anchorWeek) {
-        weeks[weekPos] = peTypeForCycle(cycle, locoClass);
-        cycle++;
-        weekPos += 2;
-      }
-      weeks[anchorWeek] = 'PE360'; // forced anchor always wins, even over a normal step sharing its week
-      cycle = 1;
-      weekPos = anchorWeek + 2;
-      while (weekPos <= totalWeeks) {
-        weeks[weekPos] = peTypeForCycle(cycle, locoClass);
-        cycle++;
-        weekPos += 2;
-      }
-    }
+    if (anchorWeek) weeks[anchorWeek] = 'PE360';
     result.push({ class: locoClass, asset, weeks });
   });
   return result.sort((a, b) => a.asset - b.asset);
