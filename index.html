@@ -975,6 +975,8 @@ let sortState = { locoPerf: { key: 'unscheduled', dir: -1 }, peSchedule: { key: 
 let columnFilters = { failures: {}, failuresCwbg: {}, peUsw: {}, incidents: {}, langgar: {}, locoPerf: {}, peSchedule: {}, peHistory: {} }; // per-view: { colKey: Set(rawValueKeys) }
 let reliabilityClassFilter = 'all';
 let reliabilityPerfMonth = 'all';
+let reliabilityYear = '2026';
+let reliabilityPerfYear = 'all';
 let locoPerfEffectiveRows = null;
 let openFilterPanel = null; // { view, key } | null
 let filterPanelSearch = {}; // "view:key" -> search text typed inside the filter panel
@@ -4273,6 +4275,28 @@ function wireDashboardYearSwitch() {
   const track = document.querySelector('[data-dashboard-year-track]');
   if (track) track.addEventListener('click', () => setDashboardYear(dashboardYear === '2026' ? '2027' : '2026'));
 }
+function reliabilityYearSwitchHtml() {
+  return `<div class="toggle-switch" style="margin-bottom:10px;">
+    <button type="button" class="toggle-switch-label ${reliabilityYear === '2026' ? 'active' : ''}" data-reliability-year="2026">2026</button>
+    <div class="toggle-switch-track" data-reliability-year-track>
+      <div class="toggle-switch-thumb ${reliabilityYear === '2026' ? '' : 'right'}"></div>
+    </div>
+    <button type="button" class="toggle-switch-label ${reliabilityYear === '2027' ? 'active' : ''}" data-reliability-year="2027">2027</button>
+  </div>`;
+}
+function setReliabilityYear(year) {
+  if (year === reliabilityYear) return;
+  reliabilityYear = year;
+  Object.keys(reliabilitySelectedMonth).forEach(k => { reliabilitySelectedMonth[k] = null; });
+  renderReliability();
+}
+function wireReliabilityYearSwitch() {
+  document.querySelectorAll('[data-reliability-year]').forEach(btn => {
+    btn.addEventListener('click', () => setReliabilityYear(btn.dataset.reliabilityYear));
+  });
+  const track = document.querySelector('[data-reliability-year-track]');
+  if (track) track.addEventListener('click', () => setReliabilityYear(reliabilityYear === '2026' ? '2027' : '2026'));
+}
 function segmentedSliderHtml(options) {
   const n = options.length;
   const activeIdx = Math.max(0, options.findIndex(o => currentView === o.id));
@@ -5016,14 +5040,14 @@ function reliabilityTrackedMonths() {
 }
 let reliabilitySelectedMonth = { mkbf: null, running: null, pe: null, unscheduled: null, topUnscheduled: null };
 function reliabilityMonthSelectHtml(metric, selectedMonth) {
-  const months = reliabilityTrackedMonths();
+  const months = reliabilityTrackedMonths().filter(m => m.startsWith(reliabilityYear));
   return `<select class="reliability-month-select kpi-month-select" data-reliability-metric="${metric}" onclick="event.stopPropagation()">
     <option value=""${!selectedMonth ? ' selected' : ''}>Latest / YTD</option>
     ${months.map(m => `<option value="${m}"${selectedMonth === m ? ' selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}
   </select>`;
 }
 function buildReliabilityKpiGridHtml() {
-  const relMonths = reliabilityTrackedMonths();
+  const relMonths = reliabilityTrackedMonths().filter(m => m.startsWith(reliabilityYear));
   const latestMonth = relMonths[relMonths.length - 1];
   const mkbfMonth = reliabilitySelectedMonth.mkbf || latestMonth;
   const mkbfKm = computeMkbfKm(mkbfMonth);
@@ -5035,18 +5059,18 @@ function buildReliabilityKpiGridHtml() {
   const peMonth = reliabilitySelectedMonth.pe;
   const peValue = peMonth
     ? DATA.peHistory.filter(h => h.date && monthKey(h.date) === peMonth).length
-    : DATA.peHistory.length;
+    : DATA.peHistory.filter(h => h.date && (monthKey(h.date) || '').startsWith(reliabilityYear)).length;
 
   const unschedMonth = reliabilitySelectedMonth.unscheduled;
   const failuresForUnsched = unschedMonth
     ? countableFailures().filter(f => monthKey(f.dateReceive) === unschedMonth)
-    : countableFailures();
+    : countableFailures().filter(f => (monthKey(f.dateReceive) || '').startsWith(reliabilityYear));
   const unschedValue = failuresForUnsched.length;
 
   const topMonth = reliabilitySelectedMonth.topUnscheduled;
   const failuresForTop = topMonth
     ? countableFailures().filter(f => monthKey(f.dateReceive) === topMonth)
-    : countableFailures();
+    : countableFailures().filter(f => (monthKey(f.dateReceive) || '').startsWith(reliabilityYear));
   const topEntries = Object.entries(computeAssetTotals(failuresForTop)).sort((a, b) => b[1] - a[1]);
   const topAsset = topEntries.length ? topEntries[0][0] : '\u2014';
   const topCount = topEntries.length ? topEntries[0][1] : 0;
@@ -5143,7 +5167,7 @@ document.addEventListener('change', e => {
   refreshReliabilityKpiGrid();
 });
 function renderReliability(animate = true) {
-  const rel = reliabilityTrackedMonths();
+  const rel = reliabilityTrackedMonths().filter(m => m.startsWith(reliabilityYear));
   const topLocoFailures = Object.entries(computeAssetTotals(countableFailures())).sort((a, b) => b[1] - a[1]).slice(0, 10);
 
   const monthlyRows = rel.map(m => {
@@ -5159,7 +5183,8 @@ function renderReliability(animate = true) {
     </tr>`;
   }).join('');
 
-  const futureMonths = ['2026-11', '2026-12'].filter(m => !rel.includes(m));
+  const futureMonths = Array.from({ length: 12 }, (_, i) => `${reliabilityYear}-${String(i + 1).padStart(2, '0')}`)
+    .filter(m => !rel.includes(m));
   const futureMonthRows = futureMonths.map(m => `<tr>
     <td class="dim">${monthLabel(m)}</td>
     <td class="num dim">&mdash;</td>
@@ -5169,9 +5194,8 @@ function renderReliability(animate = true) {
     <td><span class="dim">Pending</span></td>
   </tr>`).join('');
 
-  locoPerfEffectiveRows = reliabilityPerfMonth === 'all'
-    ? DATA.locoPerf.map(l => ({ ...l, unscheduled: unscheduledCountForAsset(l.asset) }))
-    : (() => {
+  locoPerfEffectiveRows = reliabilityPerfMonth !== 'all'
+    ? (() => {
         const counts = dailyStatusEventCountsForMonth(reliabilityPerfMonth);
         return DATA.locoPerf.map(l => ({
           asset: l.asset, class: l.class,
@@ -5179,7 +5203,19 @@ function renderReliability(animate = true) {
           pe: counts.peByAsset[l.asset] || 0,
           mileage: computeFinalKm(l.asset, reliabilityPerfMonth),
         }));
-      })();
+      })()
+    : reliabilityPerfYear === 'all'
+      ? DATA.locoPerf.map(l => ({ ...l, unscheduled: unscheduledCountForAsset(l.asset) }))
+      : DATA.locoPerf.map(l => {
+          const yearMonths = getAllTrackedMonths().filter(m => m.startsWith(reliabilityPerfYear));
+          let unscheduled = 0, pe = 0, mileage = 0;
+          yearMonths.forEach(m => {
+            unscheduled += unscheduledCountForAsset(l.asset, m);
+            pe += (dailyStatusEventCountsForMonth(m).peByAsset[l.asset] || 0);
+            mileage += computeFinalKm(l.asset, m);
+          });
+          return { asset: l.asset, class: l.class, unscheduled, pe, mileage };
+        });
 
   locoPerfEffectiveRows.forEach(l => { l.mkbf = computeAssetMkbf(l.asset); });
   const rankGroup = reliabilityClassFilter === 'all' ? locoPerfEffectiveRows : locoPerfEffectiveRows.filter(l => l.class === reliabilityClassFilter);
@@ -5187,7 +5223,7 @@ function renderReliability(animate = true) {
   locoPerfEffectiveRows.forEach(l => { l.rank = rankByAsset[l.asset] || null; });
 
   const locoClasses = [...new Set(DATA.locoPerf.map(l => l.class))].sort();
-  const trackedPerfMonths = getAllTrackedMonths();
+  const trackedPerfMonths = getAllTrackedMonths().filter(m => reliabilityPerfYear === 'all' || m.startsWith(reliabilityPerfYear));
   let locoRows = sourceRowsFor('locoPerf').slice();
   locoRows = applyColumnFilters('locoPerf', locoRows);
   if (reliabilityClassFilter !== 'all') locoRows = locoRows.filter(r => r.class === reliabilityClassFilter);
@@ -5205,6 +5241,7 @@ function renderReliability(animate = true) {
     </tr>`).join('') : `<tr class="empty-row"><td colspan="${LOCO_PERF_COLUMNS.length}">No locomotives match your filters.</td></tr>`;
 
   document.getElementById('content').innerHTML = `
+    ${reliabilityYearSwitchHtml()}
     <div class="kpi-grid">${buildReliabilityKpiGridHtml()}</div>
 
     <div class="chart-grid" style="grid-template-columns:1fr;">
@@ -5221,7 +5258,7 @@ function renderReliability(animate = true) {
 
     <div class="reliability-split wide-right" style="margin-top:14px;margin-bottom:14px;">
       <div>
-        <div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);margin:0 0 10px;">Reliability 2026</div>
+        <div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);margin:0 0 10px;">Reliability ${reliabilityYear}</div>
       <div class="panel">
         <div class="table-scroll compact">
           <table>
@@ -5239,6 +5276,11 @@ function renderReliability(animate = true) {
         <div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;flex-wrap:wrap;gap:8px;">
           <div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);">Locomotive Performance</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="reliabilityPerfYearSelect" style="background:var(--panel-2);border:1px solid var(--border-soft);border-radius:6px;padding:6px 10px;font-size:12px;color:var(--text);">
+              <option value="all"${reliabilityPerfYear === 'all' ? ' selected' : ''}>All Years</option>
+              <option value="2026"${reliabilityPerfYear === '2026' ? ' selected' : ''}>2026</option>
+              <option value="2027"${reliabilityPerfYear === '2027' ? ' selected' : ''}>2027</option>
+            </select>
             <select id="reliabilityMonthSelect" style="background:var(--panel-2);border:1px solid var(--border-soft);border-radius:6px;padding:6px 10px;font-size:12px;color:var(--text);">
               <option value="all"${reliabilityPerfMonth === 'all' ? ' selected' : ''}>All Months</option>
               ${trackedPerfMonths.map(m => `<option value="${esc(m)}"${reliabilityPerfMonth === m ? ' selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}
@@ -5258,7 +5300,7 @@ function renderReliability(animate = true) {
               <tbody>${locoBody}</tbody>
             </table>
           </div>
-          <div class="row-count">${locoRows.length} of ${DATA.locoPerf.length} locomotives shown &middot; ${lst && lst.key ? 'sorted by ' + esc(LOCO_PERF_COLUMNS.find(c => c.key === lst.key).label) + (lst.dir === -1 ? ' (desc)' : ' (asc)') : 'default order'}${countActiveFilters('locoPerf') ? ' &middot; ' + countActiveFilters('locoPerf') + ' column filter(s) active' : ''} &middot; ${reliabilityPerfMonth === 'all' ? 'All months (cumulative)' : esc(monthLabel(reliabilityPerfMonth)) + ' only'} &middot; Ranking is computed ${reliabilityClassFilter === 'all' ? 'fleet-wide, across all classes' : 'within ' + esc(reliabilityClassFilter) + ' only'} (higher PE, higher mileage, lower unscheduled, higher km since last repair = better)</div>
+          <div class="row-count">${locoRows.length} of ${DATA.locoPerf.length} locomotives shown &middot; ${lst && lst.key ? 'sorted by ' + esc(LOCO_PERF_COLUMNS.find(c => c.key === lst.key).label) + (lst.dir === -1 ? ' (desc)' : ' (asc)') : 'default order'}${countActiveFilters('locoPerf') ? ' &middot; ' + countActiveFilters('locoPerf') + ' column filter(s) active' : ''} &middot; ${reliabilityPerfMonth === 'all' ? (reliabilityPerfYear === 'all' ? 'All months (cumulative)' : reliabilityPerfYear + ' (cumulative)') : esc(monthLabel(reliabilityPerfMonth)) + ' only'} &middot; Ranking is computed ${reliabilityClassFilter === 'all' ? 'fleet-wide, across all classes' : 'within ' + esc(reliabilityClassFilter) + ' only'} (higher PE, higher mileage, lower unscheduled, higher km since last repair = better)</div>
         </div>
       </div>
     </div>
@@ -5287,12 +5329,15 @@ function renderReliability(animate = true) {
   wireSortHeaders();
   wireFilterButtons();
   wireReliabilityClassFilter();
+  wireReliabilityYearSwitch();
 }
 function wireReliabilityClassFilter() {
   const sel = document.getElementById('reliabilityClassSelect');
   if (sel) sel.addEventListener('change', () => { reliabilityClassFilter = sel.value; renderReliability(false); });
   const monthSel = document.getElementById('reliabilityMonthSelect');
   if (monthSel) monthSel.addEventListener('change', () => { reliabilityPerfMonth = monthSel.value; renderReliability(false); });
+  const perfYearSel = document.getElementById('reliabilityPerfYearSelect');
+  if (perfYearSel) perfYearSel.addEventListener('change', () => { reliabilityPerfYear = perfYearSel.value; reliabilityPerfMonth = 'all'; renderReliability(false); });
 }
 
 /* ============================================================
