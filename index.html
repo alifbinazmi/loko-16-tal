@@ -5492,7 +5492,10 @@ function generateFleetStatusReport() {
       const rec = DATA.assetFlags[loco.asset];
       const flag = rec ? (rec.flag === 'note' ? 'overhaul' : (rec.flag || '')) : '';
       const tag = FLEET_STATUS_FLAG_TAG[flag];
-      const stillInOverhaulPeriod = !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
+      const nextOverhaulDate = parseOverhaulDate(rec && rec.nextOverhaul);
+      const stillInOverhaulPeriod = nextOverhaulDate
+        ? nextOverhaulDate >= new Date(todayDateStr() + 'T00:00:00')
+        : !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
       const checkbox = stillInOverhaulPeriod ? '☑️ ' : '';
       const available = bucket && bucket !== 'maintenance';
       const assetMark = markAssetForProject(loco.asset, project16talCompletedStatusFor(loco.asset, loco.class));
