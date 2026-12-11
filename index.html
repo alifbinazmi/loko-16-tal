@@ -6583,6 +6583,10 @@ function generatePe2027Schedule() {
       // forward arc's first step is +3 (the exam's 2 spanned weeks + exactly 1 gap week) so the
       // next PE15 gets the same 1-week breathing room every other transition already has; the
       // backward arc uses a plain 2-week step since no gap was asked for going into an exam.
+      // The two exams are always exactly 24 weeks apart, which makes the +3-then+2 arc between
+      // them land its last fill 1 week too close to the later exam (wrong parity to ever hit
+      // "later - 2") — a single extra +1 week, inserted dead-center of that arc, re-syncs it so
+      // the entry gap before the later exam comes out to exactly 1 week too.
       const earlier = Math.min(anchorWeek, pe180Week);
       const later = Math.max(anchorWeek, pe180Week);
       const cycleType = cycle => (cycle % 3 === 0 ? 'PE45' : 'PE15');
@@ -6591,7 +6595,13 @@ function generatePe2027Schedule() {
       while (cursor >= 1) { weeks[cursor] = cycleType(cycle); cursor -= 2; cycle++; }
 
       cursor = earlier + 3; cycle = 1;
-      while (cursor < later) { weeks[cursor] = cycleType(cycle); cursor += 2; cycle++; }
+      let segmentFillCount = 0;
+      while (cursor < later) {
+        weeks[cursor] = cycleType(cycle);
+        cycle++;
+        segmentFillCount++;
+        cursor += (segmentFillCount === 5 ? 3 : 2);
+      }
 
       cursor = later + 3; cycle = 1;
       while (cursor <= totalWeeks) { weeks[cursor] = cycleType(cycle); cursor += 2; cycle++; }
