@@ -6537,7 +6537,9 @@ function pe2027Pe360Anchors() {
    handles them generically. */
 function generatePe2027Schedule() {
   const year = 2027;
-  const weekLookup = peAnnualWeekLookup(peAnnualYearWeeks(year));
+  const monthGroups = peAnnualYearWeeks(year);
+  const weekLookup = peAnnualWeekLookup(monthGroups);
+  const totalWeeks = monthGroups.reduce((n, g) => n + g.weeks.length, 0);
   const anchors = pe2027Pe360Anchors();
   const result = [];
   Object.entries(anchors).forEach(([assetStr, anchorDateStr]) => {
@@ -6545,26 +6547,27 @@ function generatePe2027Schedule() {
     const loco = DATA.locoPerf.find(l => l.asset === asset);
     const locoClass = loco ? loco.class : null;
     if (!locoClass) return;
-    const anchor = new Date(anchorDateStr + 'T00:00:00');
-    const yearEnd = new Date(`${year}-12-31T00:00:00`);
+    // Step in week-column space (always +2 per ordinary cycle), not calendar days — a 15-day
+    // step mapped through the month's 7/8-day week buckets would otherwise sometimes land only
+    // 1 column over instead of 2 (most visible in January). Only the forced PE360 anchor itself
+    // keeps using the exact due date.
+    const anchorWeek = weekLookup[anchorDateStr];
     const weeks = {};
-    let cursor = new Date(`${year}-01-01T00:00:00`);
-    let cycle = 1;
-    let placedPe360 = false;
-    while (cursor <= yearEnd) {
-      if (!placedPe360 && cursor >= anchor) {
-        const wn = weekLookup[localDateStr(anchor)];
-        if (wn) weeks[wn] = 'PE360'; // forced anchor always wins, even over a normal step sharing its week bucket
-        placedPe360 = true;
-        cursor = new Date(anchor);
-        cursor.setDate(cursor.getDate() + 15);
-        cycle = 1;
-        continue;
+    if (anchorWeek) {
+      let cycle = 1, weekPos = 1;
+      while (weekPos < anchorWeek) {
+        weeks[weekPos] = peTypeForCycle(cycle, locoClass);
+        cycle++;
+        weekPos += 2;
       }
-      const wn = weekLookup[localDateStr(cursor)];
-      if (wn && !weeks[wn]) weeks[wn] = peTypeForCycle(cycle, locoClass);
-      cursor.setDate(cursor.getDate() + 15);
-      cycle++;
+      weeks[anchorWeek] = 'PE360'; // forced anchor always wins, even over a normal step sharing its week
+      cycle = 1;
+      weekPos = anchorWeek + 2;
+      while (weekPos <= totalWeeks) {
+        weeks[weekPos] = peTypeForCycle(cycle, locoClass);
+        cycle++;
+        weekPos += 2;
+      }
     }
     result.push({ class: locoClass, asset, weeks });
   });
