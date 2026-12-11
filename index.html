@@ -594,6 +594,14 @@
   .subtab-btn:hover{background:var(--panel-3);color:var(--text);}
   .subtab-btn.active{background:var(--panel);color:var(--text);border-bottom:1px solid var(--panel);}
 
+  .toggle-switch{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+  .toggle-switch-label{border:none;background:none;color:var(--text-dim);font-size:14px;font-weight:700;cursor:pointer;padding:0;transition:.15s;}
+  .toggle-switch-label.active{color:var(--text);}
+  .toggle-switch-label:hover{color:var(--text);}
+  .toggle-switch-track{position:relative;width:44px;height:24px;background:var(--panel-2);border:1px solid var(--border);border-radius:12px;cursor:pointer;flex:none;}
+  .toggle-switch-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--accent,var(--brand));transition:transform .15s;}
+  .toggle-switch-thumb.right{transform:translateX(20px);}
+
   /* ---------- Modal ---------- */
   .modal-backdrop{
     display:none;position:fixed;inset:0;background:rgba(8,10,13,.72);backdrop-filter:blur(2px);
@@ -4196,6 +4204,27 @@ function wireSubtabPills() {
     btn.addEventListener('click', () => setView(btn.dataset.subview));
   });
 }
+function toggleSwitchHtml(optA, optB) {
+  const aActive = currentView === optA.id;
+  return `<div class="toggle-switch">
+    <button type="button" class="toggle-switch-label ${aActive ? 'active' : ''}" data-subview="${optA.id}">${optA.label}</button>
+    <div class="toggle-switch-track" data-pair="${optA.id},${optB.id}">
+      <div class="toggle-switch-thumb ${aActive ? '' : 'right'}"></div>
+    </div>
+    <button type="button" class="toggle-switch-label ${aActive ? '' : 'active'}" data-subview="${optB.id}">${optB.label}</button>
+  </div>`;
+}
+function wireToggleSwitch() {
+  document.querySelectorAll('.toggle-switch-label[data-subview]').forEach(btn => {
+    btn.addEventListener('click', () => setView(btn.dataset.subview));
+  });
+  document.querySelectorAll('.toggle-switch-track[data-pair]').forEach(track => {
+    track.addEventListener('click', () => {
+      const [a, b] = track.dataset.pair.split(',');
+      setView(currentView === a ? b : a);
+    });
+  });
+}
 function renderIncidents() {
   let scoped = applyColumnFilters('incidents', DATA.incidents.slice());
   const hasSearch = searchTerm.trim() !== '';
@@ -4283,7 +4312,7 @@ function renderIncidents() {
     </div>` : `<div class="row-count">No incidents recorded for ${monthLabelLong(month)}${hasSearch || countActiveFilters('incidents') ? ' matching your search/filters' : ''}.</div>`;
 
   document.getElementById('content').innerHTML = `
-    ${subtabPillsHtml([{id:'incidents',label:'Incident'},{id:'langgar',label:'Accident'}])}
+    ${toggleSwitchHtml({id:'incidents',label:'Incident'},{id:'langgar',label:'Accident'})}
     <div class="panel" style="margin-bottom:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:10px;">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -4313,7 +4342,7 @@ function renderIncidents() {
   wireTextExpanders();
   wireRowClicks('incidents', true);
   wireIncidentsMonthControl();
-  wireSubtabPills();
+  wireToggleSwitch();
 }
 
 /* ============================================================
@@ -4351,7 +4380,7 @@ function renderLanggar() {
     </tr>`).join('') : `<tr class="empty-row"><td colspan="${LANGGAR_COLUMNS.length}">No 16-TAL Accident cases match your filters.</td></tr>`;
 
   document.getElementById('content').innerHTML = `
-    ${subtabPillsHtml([{id:'incidents',label:'Incident'},{id:'langgar',label:'Accident'}])}
+    ${toggleSwitchHtml({id:'incidents',label:'Incident'},{id:'langgar',label:'Accident'})}
     <div class="panel">
       <div class="table-scroll">
         <table>
@@ -4367,7 +4396,7 @@ function renderLanggar() {
   wireSortHeaders();
   wireFilterButtons();
   wireRowClicks('langgar', true);
-  wireSubtabPills();
+  wireToggleSwitch();
 }
 
 /* ============================================================
