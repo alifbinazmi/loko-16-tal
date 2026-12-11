@@ -261,14 +261,18 @@
   .kpi-corner{position:absolute;bottom:10px;right:12px;width:16px;height:16px;opacity:.5;color:var(--accent,var(--brand));}
   .kpi-corner svg{width:100%;height:100%;}
 
+  .project16tal-hero{display:flex;align-items:center;gap:16px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin-bottom:14px;}
+  .project16tal-hero-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
+  .project16tal-hero-sub{font-size:12px;color:var(--text-dim);}
   .project16tal-card-row{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
-  .project16tal-card{flex:1;min-width:140px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px;cursor:pointer;transition:border-color .12s,transform .12s;}
+  .project16tal-card{flex:1;min-width:140px;display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 14px 12px;cursor:pointer;transition:border-color .12s,transform .12s;}
   .project16tal-card:hover{border-color:var(--text-faint);transform:translateY(-1px);}
   .project16tal-card.active{border-color:var(--accent,var(--brand));background:color-mix(in srgb, var(--accent, var(--brand)) 7%, var(--panel));}
-  .project16tal-card-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
-  .project16tal-card-progress-label{font-size:11px;color:var(--text-dim);margin-bottom:6px;}
-  .project16tal-card-progress-track{height:5px;border-radius:3px;background:var(--panel-2);overflow:hidden;}
-  .project16tal-card-progress-fill{height:100%;background:var(--accent,var(--brand));border-radius:3px;}
+  .project16tal-card-title{font-size:13px;font-weight:700;color:var(--text);}
+  .project16tal-card-progress-label{font-size:11px;color:var(--text-dim);}
+  .progress-ring{position:relative;display:flex;align-items:center;justify-content:center;flex:none;}
+  .progress-ring-label{position:absolute;font-family:var(--mono);font-weight:700;font-size:13px;color:var(--text);}
+  .progress-ring-label-lg{font-size:18px;}
 
   .kpi-picker{
     position:absolute;top:100%;left:0;right:0;margin-top:6px;max-height:280px;overflow-y:auto;
@@ -4419,19 +4423,45 @@ const PROJECT16TAL_CLASSES = [
 ];
 let project16talActiveClass = '19 Class';
 
+function progressRingHtml(pct, opts) {
+  const { size = 56, stroke = 6, labelClass = '' } = opts || {};
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - pct / 100);
+  return `<div class="progress-ring" style="width:${size}px;height:${size}px;">
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);">
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--panel-2)" stroke-width="${stroke}"/>
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--accent,var(--brand))" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>
+    </svg>
+    <div class="progress-ring-label ${labelClass}">${pct}%</div>
+  </div>`;
+}
 function project16talClassPillsHtml() {
   const log = DATA.project16tal || {};
-  return `<div class="project16tal-card-row">
-    ${PROJECT16TAL_CLASSES.map(c => {
-      const assets = DATA.locoPerf.filter(l => l.class === c.id).map(l => l.asset);
-      const completed = assets.filter(a => log[a] && log[a].dateCompleted).length;
-      const total = assets.length;
-      const pct = total ? Math.round(completed / total * 100) : 0;
-      const active = project16talActiveClass === c.id;
-      return `<div class="project16tal-card ${active ? 'active' : ''}" data-class="${esc(c.id)}">
-        <div class="project16tal-card-title">${esc(c.id)}</div>
-        <div class="project16tal-card-progress-label">${completed}/${total} done</div>
-        <div class="project16tal-card-progress-track"><div class="project16tal-card-progress-fill" style="width:${pct}%;"></div></div>
+  const stats = PROJECT16TAL_CLASSES.map(c => {
+    const assets = DATA.locoPerf.filter(l => l.class === c.id).map(l => l.asset);
+    const completed = assets.filter(a => log[a] && log[a].dateCompleted).length;
+    return { id: c.id, completed, total: assets.length };
+  });
+  const fleetCompleted = stats.reduce((n, s) => n + s.completed, 0);
+  const fleetTotal = stats.reduce((n, s) => n + s.total, 0);
+  const fleetPct = fleetTotal ? Math.round(fleetCompleted / fleetTotal * 100) : 0;
+
+  return `<div class="project16tal-hero">
+    ${progressRingHtml(fleetPct, { size: 72, stroke: 7, labelClass: 'progress-ring-label-lg' })}
+    <div>
+      <div class="project16tal-hero-title">Fleet-wide Progress</div>
+      <div class="project16tal-hero-sub">${fleetCompleted}/${fleetTotal} locomotives completed across all classes</div>
+    </div>
+  </div>
+  <div class="project16tal-card-row">
+    ${stats.map(s => {
+      const pct = s.total ? Math.round(s.completed / s.total * 100) : 0;
+      const active = project16talActiveClass === s.id;
+      return `<div class="project16tal-card ${active ? 'active' : ''}" data-class="${esc(s.id)}">
+        ${progressRingHtml(pct, { size: 56, stroke: 6 })}
+        <div class="project16tal-card-title">${esc(s.id)}</div>
+        <div class="project16tal-card-progress-label">${s.completed}/${s.total} done</div>
       </div>`;
     }).join('')}
   </div>`;
