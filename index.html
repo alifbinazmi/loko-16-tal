@@ -6528,9 +6528,17 @@ function pe2027Pe360Anchors() {
   });
   return anchors;
 }
-/* Walks 2027 forward in 15-day steps from Jan 1 (PE15, PE15, PE45 repeating, PE180 at the 12th
-   step), but the step that would land on/after the asset's PE360 anchor date is forced to PE360
-   on that exact date instead — then the count restarts at step 1 right after it through Dec 31.
+// Manual week overrides — these 5 assets' PE360 are pinned to a specific week directly (not
+// derived from a date) at the depot's request, taking priority over the computed anchor date.
+const PE_2027_WEEK_OVERRIDE = {
+  23111: 46,
+  25204: 18,
+  24115: 31,
+  25112: 39,
+  24121: 47,
+};
+/* Plots only the PE360 anchor week per asset (either the manual override above, or the week
+   containing its computed anchor date from pe2027Pe360Anchors) — no PE15/PE45/PE180 filler.
    Assets with neither a completed 2026 PE360 nor a forecast entry (19-Class, and any 23/24/25-Class
    asset left inactive) are intentionally absent here — renderPeAnnualPlan2027's own fallback for
    assets missing from this array (same mechanism renderPeAnnualPlan2026 already uses for 2026)
@@ -6545,8 +6553,7 @@ function generatePe2027Schedule() {
     const loco = DATA.locoPerf.find(l => l.asset === asset);
     const locoClass = loco ? loco.class : null;
     if (!locoClass) return;
-    // Only the PE360 anchor itself is plotted — no computed PE15/PE45/PE180 filler around it.
-    const anchorWeek = weekLookup[anchorDateStr];
+    const anchorWeek = PE_2027_WEEK_OVERRIDE[asset] || weekLookup[anchorDateStr];
     const weeks = {};
     if (anchorWeek) weeks[anchorWeek] = 'PE360';
     result.push({ class: locoClass, asset, weeks });
