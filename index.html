@@ -6583,8 +6583,13 @@ function generatePe2027Schedule() {
       const sameParityWeeks = [];
       for (let w = parity === 0 ? 2 : 1; w <= totalWeeks; w += 2) sameParityWeeks.push(w);
       const anchorIdx = sameParityWeeks.indexOf(anchorWeek);
+      const pe180Idx = sameParityWeeks.indexOf(pe180Week);
+      // The slot right after each big exam stays blank — the 2-week colspan already swallowed
+      // the usual opposite-parity blank column, so without this the next PE15 would sit flush
+      // against the exam block instead of getting the same 1-week gap every other transition has.
+      const gapIdx = new Set([anchorIdx + 1, pe180Idx + 1]);
       sameParityWeeks.forEach((w, i) => {
-        if (w === anchorWeek || w === pe180Week) return;
+        if (w === anchorWeek || w === pe180Week || gapIdx.has(i)) return;
         const rem = (((i - anchorIdx) % 3) + 3) % 3;
         weeks[w] = rem === 0 ? 'PE45' : 'PE15';
       });
