@@ -3279,6 +3279,127 @@ function drawRadialBarChartAnimated(canvasId, labels, values, colors) {
     if (t < 1) requestAnimationFrame(frame);
   })(t0);
 }
+function buildAssetRaceSeries(rows, topN) {
+  const byMonth = {};
+  rows.forEach(f => {
+    const m = monthKey(f.dateReceive);
+    if (!m) return;
+    const a = String(f.asset || 'Unassigned');
+    (byMonth[m] = byMonth[m] || {})[a] = (byMonth[m][a] || 0) + 1;
+  });
+  const months = Object.keys(byMonth).sort();
+  const finalTotals = {};
+  months.forEach(m => Object.entries(byMonth[m]).forEach(([a, c]) => { finalTotals[a] = (finalTotals[a] || 0) + c; }));
+  const assetOrder = Object.entries(finalTotals).sort((a, b) => b[1] - a[1]).slice(0, topN).map(([a]) => a);
+  const running = {}; assetOrder.forEach(a => running[a] = 0);
+  const cumulative = {}; assetOrder.forEach(a => cumulative[a] = []);
+  months.forEach(m => {
+    const counts = byMonth[m] || {};
+    assetOrder.forEach(a => {
+      running[a] += (counts[a] || 0);
+      cumulative[a].push(running[a]);
+    });
+  });
+  return { months, assetOrder, cumulative };
+}
+const RACE_PALETTE = [COLORS.catBlue, COLORS.catOrange, COLORS.catAqua, COLORS.catViolet, COLORS.catYellow, COLORS.catMagenta];
+const _barRaceAnim = {};
+function roundRectRight(ctx, x, y, w, h, r) {
+  if (w <= 0) return;
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x, y + h);
+  ctx.closePath();
+}
+function drawBarRaceChart(canvasId, months, assetOrder, cumulative, opts = {}) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  if (_barRaceAnim[canvasId]) { cancelAnimationFrame(_barRaceAnim[canvasId]); delete _barRaceAnim[canvasId]; }
+  if (!months.length || !assetOrder.length) {
+    const { ctx, w, h } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, w, h);
+    return;
+  }
+  const maxVal = Math.max(1, ...assetOrder.map(a => cumulative[a][cumulative[a].length - 1]));
+  const stepMs = opts.stepMs || 900, holdMs = opts.holdMs || 350;
+  const padT = 20, padB = 6;
+  let monthIdx = 0, fromVals = assetOrder.map(() => 0), stepStart = null, holding = false, holdStart = null;
+  let lastRows = [];
+
+  function valuesAt(idx) { return assetOrder.map(a => cumulative[a][idx]); }
+
+  function paint(curVals) {
+    const rows = assetOrder.map((a, i) => ({ asset: a, val: curVals[i], color: RACE_PALETTE[i % RACE_PALETTE.length] }));
+    rows.sort((a, b) => b.val - a.val);
+    lastRows = rows;
+    const { ctx, w, h } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, w, h);
+    const n = rows.length;
+    const padL = 54, padR = 50;
+    const rowH = (h - padT - padB) / n;
+    const barH = Math.max(6, Math.min(20, rowH * 0.58));
+    const chartW = w - padL - padR;
+    rows.forEach((r, i) => {
+      const y = padT + rowH * i + (rowH - barH) / 2;
+      const bw = Math.max(0, chartW * (r.val / maxVal));
+      ctx.fillStyle = CHART_TEXT_STRONG; ctx.font = 'bold 10.5px -apple-system,Segoe UI,sans-serif';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.fillText(r.asset, padL - 8, y + barH / 2);
+      const grad = ctx.createLinearGradient(padL, 0, padL + bw, 0);
+      grad.addColorStop(0, r.color + 'AA'); grad.addColorStop(1, r.color);
+      ctx.fillStyle = grad;
+      roundRectRight(ctx, padL, y, bw, barH, 4);
+      ctx.fill();
+      ctx.fillStyle = CHART_TEXT_STRONG; ctx.font = 'bold 10px -apple-system,Segoe UI,sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(Math.round(r.val), padL + bw + 6, y + barH / 2);
+    });
+    ctx.fillStyle = CHART_TEXT; ctx.font = 'bold 12px ui-monospace,monospace';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(monthLabel(months[monthIdx]), w - 4, 2);
+  }
+
+  function loop(now) {
+    if (holding) {
+      paint(fromVals);
+      if (now - holdStart >= holdMs) {
+        holding = false; stepStart = null;
+        monthIdx++;
+        if (monthIdx >= months.length) { monthIdx = 0; fromVals = assetOrder.map(() => 0); }
+      }
+    } else {
+      if (stepStart === null) stepStart = now;
+      const t = Math.min(1, (now - stepStart) / stepMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const toVals = valuesAt(monthIdx);
+      paint(fromVals.map((f, i) => f + (toVals[i] - f) * eased));
+      if (t >= 1) { holding = true; holdStart = now; fromVals = toVals; }
+    }
+    _barRaceAnim[canvasId] = requestAnimationFrame(loop);
+  }
+  _barRaceAnim[canvasId] = requestAnimationFrame(loop);
+
+  if (opts.onBarClick) {
+    canvas.style.cursor = 'pointer';
+    canvas.onclick = e => {
+      const rect = canvas.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      const n = lastRows.length;
+      if (!n) return;
+      const rowH = (rect.height - padT - padB) / n;
+      const idx = Math.floor((y - padT) / rowH);
+      if (idx >= 0 && idx < n) opts.onBarClick(lastRows[idx].asset);
+    };
+  } else {
+    canvas.style.cursor = 'default';
+    canvas.onclick = null;
+  }
+}
 function roundRectFull(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -3359,7 +3480,8 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
   if (chartMonthlyIncidentsTitleEl) chartMonthlyIncidentsTitleEl.addEventListener('click', () => setView('incidents'));
 
   const assetEntries = Object.entries(assetTotals).sort((a, b) => b[1] - a[1]).slice(0, 12);
-  draw('chartAsset', assetEntries.map(e => e[0]), assetEntries.map(e => e[1]), COLORS.catViolet, { rotate: false, showValues: true });
+  const assetRace = buildAssetRaceSeries(countableFailures().filter(f => (monthKey(f.dateReceive) || '').startsWith(appYear)), 12);
+  drawBarRaceChart('chartAsset', assetRace.months, assetRace.assetOrder, assetRace.cumulative);
   _dashboardChartData.chartAsset = { title: 'Failures by Locomotive (top 12)', labelHeader: 'Asset', valueHeader: 'Failures', labels: assetEntries.map(e => e[0]), values: assetEntries.map(e => e[1]) };
   const chartAssetTitleEl = document.getElementById('chartAssetTitle');
   if (chartAssetTitleEl) chartAssetTitleEl.addEventListener('click', () => {
@@ -5316,7 +5438,6 @@ document.addEventListener('change', e => {
 });
 function renderReliability(animate = true) {
   const rel = reliabilityTrackedMonths().filter(m => m.startsWith(appYear));
-  const topLocoFailures = Object.entries(computeAssetTotals(countableFailures())).sort((a, b) => b[1] - a[1]).slice(0, 10);
 
   const monthlyRows = rel.map(m => {
     const mkbf = computeMkbfKm(m);
@@ -5457,7 +5578,6 @@ function renderReliability(animate = true) {
     </div>
   `;
 
-  const draw = animate ? drawBarChartAnimated : drawBarChart;
   const comboDraw = animate ? drawComboChartAnimated : drawComboChart;
 
   comboDraw('chartReliability', rel.map(m => monthLabel(m)), rel.map(m => dailyStatusFleetKmForMonth(m) || 0), COLORS.blue,
@@ -5467,9 +5587,9 @@ function renderReliability(animate = true) {
     ],
     { showBarValues: true, leftFormat: v => fmtKm(v), rightFormat: v => fmtKm(v) });
 
-  draw('chartTopLocoFailures', topLocoFailures.map(([asset]) => asset), topLocoFailures.map(([, count]) => count), COLORS.catViolet, {
-    rotate: false, showValues: true,
-    onClick: (idx) => drillToAssetFailures(topLocoFailures[idx][0]),
+  const topLocoRace = buildAssetRaceSeries(countableFailures(), 10);
+  drawBarRaceChart('chartTopLocoFailures', topLocoRace.months, topLocoRace.assetOrder, topLocoRace.cumulative, {
+    onBarClick: asset => drillToAssetFailures(asset),
   });
 
   if (animate) animateKpiNumbers(document.getElementById('content'));
