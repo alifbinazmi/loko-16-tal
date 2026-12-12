@@ -634,7 +634,7 @@
   .toggle-switch-label.active{color:var(--text);}
   .toggle-switch-label:hover{color:var(--text);}
   .toggle-switch-track{position:relative;width:44px;height:24px;background:var(--panel-2);border:1px solid var(--border);border-radius:12px;cursor:pointer;flex:none;}
-  .toggle-switch-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--accent,var(--brand));transition:transform .15s;}
+  .toggle-switch-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--accent,var(--brand));}
   .toggle-switch-thumb.right{transform:translateX(20px);}
 
   .segmented-slider-track{position:relative;display:flex;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:3px;margin-bottom:14px;width:fit-content;}
@@ -4288,10 +4288,28 @@ function toggleSwitchHtml(optA, optB) {
   return `<div class="toggle-switch">
     <button type="button" class="toggle-switch-label ${aActive ? 'active' : ''}" data-subview="${optA.id}">${optA.label}</button>
     <div class="toggle-switch-track" data-pair="${optA.id},${optB.id}">
-      <div class="toggle-switch-thumb ${aActive ? '' : 'right'}"></div>
+      <div class="toggle-switch-thumb ${aActive ? '' : 'right'}" data-pair-a="${optA.id}" data-pair-b="${optB.id}"></div>
     </div>
     <button type="button" class="toggle-switch-label ${aActive ? '' : 'active'}" data-subview="${optB.id}">${optB.label}</button>
   </div>`;
+}
+let incidentLanggarLastView = null;
+function animateToggleSwitchThumb() {
+  const thumb = document.querySelector('.toggle-switch-thumb');
+  if (!thumb) return;
+  const a = thumb.dataset.pairA, b = thumb.dataset.pairB;
+  const prev = incidentLanggarLastView;
+  const changed = prev !== null && prev !== currentView && (prev === a || prev === b);
+  incidentLanggarLastView = currentView;
+  if (!changed || !thumb.animate) return;
+  const toRight = currentView === b;
+  const fromX = toRight ? 0 : 20, toX = toRight ? 20 : 0;
+  const midX = (fromX + toX) / 2;
+  thumb.animate([
+    { transform: `translateX(${fromX}px) scale(1,1)`, offset: 0 },
+    { transform: `translateX(${midX}px) scale(1.55,0.68)`, offset: 0.5 },
+    { transform: `translateX(${toX}px) scale(1,1)`, offset: 1 }
+  ], { duration: 280, easing: 'ease-in-out', fill: 'forwards' });
 }
 function wireToggleSwitch() {
   document.querySelectorAll('.toggle-switch-label[data-subview]').forEach(btn => {
@@ -4303,6 +4321,7 @@ function wireToggleSwitch() {
       setView(currentView === a ? b : a);
     });
   });
+  animateToggleSwitchThumb();
 }
 function setAppYear(year) {
   if (year === appYear) return;
