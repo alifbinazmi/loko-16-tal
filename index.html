@@ -2979,6 +2979,18 @@ function roundRectTop(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function smoothCurveTo(ctx, pts) {
+  if (pts.length < 3) { pts.forEach(p => ctx.lineTo(p.x, p.y)); return; }
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i === 0 ? i : i - 1];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+    const cp1x = p1.x + (p2.x - p0.x) / 6, cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6, cp2y = p2.y - (p3.y - p1.y) / 6;
+    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+  }
+}
 function drawLineChart(canvasId, labels, values, color, opts = {}) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -3011,7 +3023,8 @@ function drawLineChart(canvasId, labels, values, color, opts = {}) {
 
   ctx.beginPath();
   ctx.moveTo(pts[0].x, padT + chartH);
-  pts.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(pts[0].x, pts[0].y);
+  if (opts.smooth) smoothCurveTo(ctx, pts); else pts.forEach(p => ctx.lineTo(p.x, p.y));
   ctx.lineTo(pts[pts.length - 1].x, padT + chartH);
   ctx.closePath();
   const grad = ctx.createLinearGradient(0, padT, 0, padT + chartH);
@@ -3019,7 +3032,8 @@ function drawLineChart(canvasId, labels, values, color, opts = {}) {
   ctx.fillStyle = grad; ctx.fill();
 
   ctx.beginPath();
-  pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+  ctx.moveTo(pts[0].x, pts[0].y);
+  if (opts.smooth) smoothCurveTo(ctx, pts); else pts.forEach((p, i) => i === 0 ? null : ctx.lineTo(p.x, p.y));
   ctx.strokeStyle = lineColor; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
 
   pts.forEach((p, i) => {
@@ -5040,9 +5054,9 @@ function renderAvailability(animate = true) {
     </div>
   `;
 
-  const draw = animate ? drawBarChartAnimated : drawBarChart;
+  const draw = animate ? drawLineChartAnimated : drawLineChart;
   draw('chartAvailability', avail.map(a => monthLabel(a.month)), avail.map(a => a.value),
-    avail.map(a => a.value >= a.target ? COLORS.green : COLORS.red), { rotate: false, targetLine: avail.map(a => a.target), showValues: true, valueFormat: v => v.toFixed(1) + '%', yMin: 5, yMax: 30, ySteps: 5 });
+    avail.map(a => a.value >= a.target ? COLORS.green : COLORS.red), { smooth: true, targetLine: avail.map(a => a.target), showValues: true, valueFormat: v => v.toFixed(1) + '%', yMin: 5, yMax: 30, ySteps: 5 });
   wireDailyAvailabilityNav();
   wireAvailabilityTargetInputs();
 }
