@@ -191,7 +191,7 @@
     backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
     position:sticky;top:0;z-index:20;
   }
-  .topbar-titles{text-align:center;min-width:0;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);}
+  .topbar-titles{text-align:center;min-width:0;flex:1;}
   .topbar-title-row{display:inline-flex;align-items:center;gap:8px;justify-content:center;}
   .topbar-title-icon{
     width:32px;height:32px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;
@@ -799,7 +799,6 @@
     .nav-item{padding:7px 9px;font-size:12px;}
     .sidebar-foot{display:none;}
     .topbar{flex-direction:column;padding:14px 16px;gap:8px;}
-    .topbar-titles{position:static;transform:none;}
     .topbar-actions{justify-content:center;}
     .content{padding:16px;}
     .kpi-grid,.stat-grid{grid-template-columns:1fr 1fr;}
@@ -2317,6 +2316,7 @@ function renderTopbarActions() {
     return;
   }
   leftEl.innerHTML = currentView === 'failures' ? `<button class="btn btn-ghost" id="uswExportBtn" title="Export to Excel" style="padding:9px;">${ICONS.download}</button>`
+    : currentView === 'failuresCwbg' || currentView === 'peUsw' ? `<button class="btn btn-ghost" style="padding:9px;visibility:hidden;" tabindex="-1" aria-hidden="true">${ICONS.download}</button>`
     : currentView === 'incidents' ? `<button class="btn" id="incidentExportBtn">Export to Excel</button>`
     : currentView === 'langgar' ? `<button class="btn" id="langgarExportBtn">Export to Excel</button>`
     : '';
@@ -2328,7 +2328,7 @@ function renderTopbarActions() {
     ${currentView === 'langgar' ? renderLanggarMonthControl() : ''}
     ${activeFilterCount ? `<button class="btn btn-ghost" id="clearFiltersBtn" style="font-size:11.5px;padding:8px 12px;">${filterIcon()}Clear filters (${activeFilterCount})</button>` : ''}
     <div class="search-box">${ICONS.search}<input id="searchInput" placeholder="Search records..." value="${esc(searchTerm)}"/></div>
-    ${currentView !== 'failuresCwbg' ? `<button class="btn btn-success" id="newReportBtn">${ICONS.plus}New Report</button>` : ''}
+    ${currentView !== 'failuresCwbg' ? `<button class="btn btn-success" id="newReportBtn">${ICONS.plus}New Report</button>` : `<button class="btn btn-success" style="visibility:hidden;" tabindex="-1" aria-hidden="true">${ICONS.plus}New Report</button>`}
   `;
   document.getElementById('searchInput').addEventListener('input', e => { searchTerm = e.target.value; renderContent(); });
   const newReportBtn = document.getElementById('newReportBtn');
