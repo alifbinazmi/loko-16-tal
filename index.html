@@ -1060,6 +1060,7 @@ function applySidebarCollapsed(collapsed) {
   try { localStorage.setItem('loko_sidebar_collapsed', collapsed ? '1' : '0'); } catch (e) {}
   clearTimeout(_sidebarCollapseRedrawTimer);
   _sidebarCollapseRedrawTimer = setTimeout(() => {
+    positionNavThumb(false);
     syncChartScrollMargin();
     if (document.getElementById('content') && document.getElementById('content').innerHTML.trim()) renderContent();
   }, 220);
