@@ -696,7 +696,7 @@
   .toggle-switch-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--accent,var(--brand));}
   .toggle-switch-thumb.right{transform:translateX(20px);}
 
-  .segmented-slider-track{position:relative;display:flex;background:var(--panel-2);border:1px solid var(--border);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:10px;padding:3px;margin-bottom:14px;width:fit-content;}
+  .segmented-slider-track{position:relative;display:flex;background:var(--panel-2);border:1px solid var(--border);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:10px;padding:3px;width:fit-content;}
   .segmented-slider-thumb{position:absolute;top:3px;left:3px;height:calc(100% - 6px);width:calc((100% - 6px) / var(--n));border-radius:7px;background:var(--accent,var(--brand));transition:transform .18s ease;z-index:0;}
   .segmented-slider-option{position:relative;z-index:1;flex:1;border:none;background:none;padding:8px 20px;font-size:13px;font-weight:700;color:var(--text-dim);cursor:pointer;transition:color .15s;white-space:nowrap;text-align:center;}
   .segmented-slider-option.active{color:#fff;}
@@ -2284,37 +2284,6 @@ function setView(id) {
 /* ============================================================
    TOPBAR ACTIONS (search + new report button per view)
    ============================================================ */
-function renderSortByControl() {
-  const options = FAILURE_COLUMNS.filter(c => c.key !== 'remark');
-  const st = sortState[currentView] || { key: null, dir: 1 };
-  const dirClass = st.dir === -1 ? 'desc' : '';
-  return `
-    <div class="sortby-box">
-      ${sortIcon()}
-      <select id="sortBySelect" aria-label="Sort unscheduled reports by">
-        <option value="">Sort by&hellip;</option>
-        ${options.map(o => `<option value="${o.key}" ${st.key === o.key ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-      </select>
-      <button type="button" class="sortby-dir ${dirClass}" id="sortByDir" title="Toggle sort direction" ${!st.key ? 'disabled' : ''}>${sortIcon()}</button>
-    </div>`;
-}
-function wireSortByControl() {
-  const sel = document.getElementById('sortBySelect');
-  const dirBtn = document.getElementById('sortByDir');
-  if (!sel) return;
-  sel.addEventListener('change', () => {
-    const key = sel.value;
-    sortState[currentView] = key ? { key, dir: (sortState[currentView] && sortState[currentView].dir) || 1 } : { key: null, dir: 1 };
-    renderContent();
-    renderTopbarActions();
-  });
-  if (dirBtn) dirBtn.addEventListener('click', () => {
-    if (!sortState[currentView] || !sortState[currentView].key) return;
-    sortState[currentView].dir = -sortState[currentView].dir;
-    renderContent();
-    renderTopbarActions();
-  });
-}
 let langgarSelectedMonth = null; // null = all months
 function renderLanggarMonthControl() {
   const months = [...new Set(DATA.langgar.map(l => monthKey(l.tarikh)).filter(Boolean))].sort();
@@ -2353,7 +2322,7 @@ function renderTopbarActions() {
   const labelMap = { failures: 'Unscheduled Report', incidents: '16-TAL Incident', langgar: '16-TAL Accident' };
   const activeFilterCount = ['failures','failuresCwbg','peUsw','incidents','langgar'].includes(currentView) ? countActiveFilters(currentView) : 0;
   el.innerHTML = `
-    ${currentView === 'failures' || currentView === 'failuresCwbg' || currentView === 'peUsw' ? renderSortByControl() : ''}
+    ${currentView === 'failures' || currentView === 'failuresCwbg' || currentView === 'peUsw' ? segmentedSliderHtml([{id:'failures',label:'USW'},{id:'failuresCwbg',label:'CWBG'},{id:'peUsw',label:'PE USW'}]) : ''}
     ${currentView === 'langgar' ? renderLanggarMonthControl() : ''}
     ${activeFilterCount ? `<button class="btn btn-ghost" id="clearFiltersBtn" style="font-size:11.5px;padding:8px 12px;">${filterIcon()}Clear filters (${activeFilterCount})</button>` : ''}
     <div class="search-box">${ICONS.search}<input id="searchInput" placeholder="Search records..." value="${esc(searchTerm)}"/></div>
@@ -2362,7 +2331,7 @@ function renderTopbarActions() {
   document.getElementById('searchInput').addEventListener('input', e => { searchTerm = e.target.value; renderContent(); });
   const newReportBtn = document.getElementById('newReportBtn');
   if (newReportBtn) newReportBtn.addEventListener('click', () => openModal(currentView));
-  if (currentView === 'failures' || currentView === 'failuresCwbg' || currentView === 'peUsw') wireSortByControl();
+  if (currentView === 'failures' || currentView === 'failuresCwbg' || currentView === 'peUsw') wireSegmentedSlider();
   if (currentView === 'langgar') wireLanggarMonthControl();
   const clearBtn = document.getElementById('clearFiltersBtn');
   if (clearBtn) clearBtn.addEventListener('click', () => clearAllFilters(currentView));
@@ -4195,9 +4164,6 @@ function renderFailures(viewKey = 'failures') {
     </tr>`;
   }).join('') : `<tr class="empty-row"><td colspan="${columns.length}">No unscheduled reports match your filters.</td></tr>`;
   document.getElementById('content').innerHTML = `
-    <div style="display:flex;justify-content:flex-end;">
-      ${segmentedSliderHtml([{id:'failures',label:'USW'},{id:'failuresCwbg',label:'CWBG'},{id:'peUsw',label:'PE USW'}])}
-    </div>
     <div class="stat-grid" style="grid-template-columns:repeat(${viewKey === 'failures' ? 5 : viewKey === 'peUsw' ? 4 : 3},1fr);">
       ${viewKey === 'peUsw' ? '' : `
       <div class="stat-card">
@@ -4318,7 +4284,6 @@ function renderFailures(viewKey = 'failures') {
       openModal(viewKey === 'failuresCwbg' ? 'failures' : viewKey, Number(btn.dataset.idx));
     });
   });
-  wireSegmentedSlider();
 }
 
 /* ============================================================
