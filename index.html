@@ -416,9 +416,13 @@
   /* ---------- Table panel ---------- */
   .panel{background:var(--glass-fill);border:1px solid var(--glass-border);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:8px;overflow:hidden;}
   /* a panel wrapping a real data table stays fully opaque — the zebra striping below relies on
-     an opaque backing, and a glass blur under hundreds of table rows would hurt legibility */
-  .panel:has(.table-scroll){background:var(--panel);border-color:var(--border);backdrop-filter:none;-webkit-backdrop-filter:none;}
-  .table-scroll{overflow:auto;max-height:calc(100vh - 210px);padding-bottom:16px;}
+     an opaque backing, and a glass blur under hundreds of table rows would hurt legibility.
+     overflow:visible here (instead of the base .panel's hidden) is required too: a sticky
+     thead only sticks relative to its nearest scrolling ancestor (.table-scroll below), and an
+     overflow:hidden ancestor further up breaks that stickiness even though it isn't the scroll
+     container itself — so the corner-rounding clip moves onto .table-scroll instead. */
+  .panel:has(.table-scroll){background:var(--panel);border-color:var(--border);backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible;}
+  .table-scroll{overflow:auto;max-height:calc(100vh - 210px);padding-bottom:16px;border-radius:8px;}
   .table-scroll.compact{height:460px;}
   table{width:100%;border-collapse:collapse;font-size:12.5px;}
   thead th{
