@@ -6367,7 +6367,7 @@ function animateKpiNumbers(root) {
       if (span._kpiAnimToken !== token) return;
       const t = Math.min(1, (now - t0) / 800);
       const eased = 1 - Math.pow(1 - t, 3);
-      span.textContent = fmtKm(start + (final - start) * eased);
+      span.textContent = fmtKm(Math.round(start + (final - start) * eased));
       if (t < 1) requestAnimationFrame(frame);
       else span.textContent = fmtKm(final);
     })(t0);
