@@ -6888,6 +6888,15 @@ function renderPeAnnualPlan2027() {
       if (!peGroupMap.has(cls)) { peGroupMap.set(cls, []); peOrderedClasses.push(cls); }
       peGroupMap.get(cls).push({ class: cls, asset: r.asset, weeks });
     });
+  // 19-Class has no PE360 anchor, so it only ever reaches peOrderedClasses via the fallback
+  // loop above (always appended last) — pull it back to the top here to match 2026, where it
+  // leads simply because that's its order in the hardcoded PE_2026_REAL spreadsheet array.
+  peOrderedClasses.sort((a, b) => {
+    const aIs19 = String(a).startsWith('19');
+    const bIs19 = String(b).startsWith('19');
+    if (aIs19 === bIs19) return 0;
+    return aIs19 ? -1 : 1;
+  });
   peGroupMap.forEach(group => group.sort((a, b) => a.asset - b.asset));
 
   const peHistoryByAsset = new Map();
