@@ -2806,7 +2806,7 @@ function renderDashboard(animate = true) {
     <div class="section-eyebrow">Failure Breakdowns</div>
     <div class="chart-grid">
       <div class="chart-panel"><h3 id="chartSubsystemTitle" style="cursor:pointer;">Failures by Sub-System<span class="chart-badge" id="chartSubsystemBadge"></span></h3><div class="chart-wrap"><canvas id="chartSubsystem"></canvas></div></div>
-      <div class="chart-panel"><h3 id="chartAssetTitle" style="cursor:pointer;">Failures by Locomotive (top 12)<span class="chart-badge" id="chartAssetBadge"></span></h3><div class="chart-wrap tall"><canvas id="chartAsset"></canvas></div></div>
+      <div class="chart-panel"><h3 id="chartAssetTitle" style="cursor:pointer;">Failures by Locomotive (top 10)<span class="chart-badge" id="chartAssetBadge"></span></h3><div class="chart-wrap tall"><canvas id="chartAsset"></canvas></div></div>
     </div>
   `;
   wireKpiCards();
@@ -3278,7 +3278,6 @@ function drawRadialBarChartAnimated(canvasId, labels, values, colors) {
     if (t < 1) requestAnimationFrame(frame);
   })(t0);
 }
-const BAR_PALETTE = [COLORS.catBlue, COLORS.catOrange, COLORS.catAqua, COLORS.catViolet, COLORS.catYellow, COLORS.catMagenta];
 function roundRectRight(ctx, x, y, w, h, r) {
   if (w <= 0) return;
   r = Math.min(r, w / 2, h / 2);
@@ -3291,7 +3290,7 @@ function roundRectRight(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + h);
   ctx.closePath();
 }
-function drawHorizontalBarChart(canvasId, labels, values, colors, opts = {}) {
+function drawHorizontalBarChart(canvasId, labels, values, color, opts = {}) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const { ctx, w, h } = setupCanvas(canvas);
@@ -3306,10 +3305,12 @@ function drawHorizontalBarChart(canvasId, labels, values, colors, opts = {}) {
   values.forEach((v, i) => {
     const y = padT + rowH * i + (rowH - barH) / 2;
     const bw = Math.max(0, chartW * (v / maxVal));
-    const color = colors[i % colors.length];
     ctx.fillStyle = CHART_TEXT_STRONG; ctx.font = 'bold 10.5px -apple-system,Segoe UI,sans-serif';
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     ctx.fillText(labels[i], padL - 8, y + barH / 2);
+    ctx.fillStyle = CHART_GRID;
+    roundRectRight(ctx, padL, y, chartW, barH, 4);
+    ctx.fill();
     const grad = ctx.createLinearGradient(padL, 0, padL + bw, 0);
     grad.addColorStop(0, color + 'AA'); grad.addColorStop(1, color);
     ctx.fillStyle = grad;
@@ -3333,14 +3334,14 @@ function drawHorizontalBarChart(canvasId, labels, values, colors, opts = {}) {
     canvas.onclick = null;
   }
 }
-function drawHorizontalBarChartAnimated(canvasId, labels, values, colors, opts = {}) {
+function drawHorizontalBarChartAnimated(canvasId, labels, values, color, opts = {}) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const t0 = performance.now();
   (function frame(now) {
     const t = Math.min(1, (now - t0) / 700);
     const eased = 1 - Math.pow(1 - t, 3);
-    drawHorizontalBarChart(canvasId, labels, values.map(v => v * eased), colors, opts);
+    drawHorizontalBarChart(canvasId, labels, values.map(v => v * eased), color, opts);
     if (t < 1) requestAnimationFrame(frame);
   })(t0);
 }
@@ -3423,10 +3424,10 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
   const chartMonthlyIncidentsTitleEl = document.getElementById('chartMonthlyIncidentsTitle');
   if (chartMonthlyIncidentsTitleEl) chartMonthlyIncidentsTitleEl.addEventListener('click', () => setView('incidents'));
 
-  const assetEntries = Object.entries(assetTotals).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const assetEntries = Object.entries(assetTotals).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const drawHBar = animate ? drawHorizontalBarChartAnimated : drawHorizontalBarChart;
-  drawHBar('chartAsset', assetEntries.map(e => e[0]), assetEntries.map(e => e[1]), assetEntries.map((_, i) => BAR_PALETTE[i % BAR_PALETTE.length]));
-  _dashboardChartData.chartAsset = { title: 'Failures by Locomotive (top 12)', labelHeader: 'Asset', valueHeader: 'Failures', labels: assetEntries.map(e => e[0]), values: assetEntries.map(e => e[1]) };
+  drawHBar('chartAsset', assetEntries.map(e => e[0]), assetEntries.map(e => e[1]), COLORS.catViolet);
+  _dashboardChartData.chartAsset = { title: 'Failures by Locomotive (top 10)', labelHeader: 'Asset', valueHeader: 'Failures', labels: assetEntries.map(e => e[0]), values: assetEntries.map(e => e[1]) };
   const chartAssetTitleEl = document.getElementById('chartAssetTitle');
   if (chartAssetTitleEl) chartAssetTitleEl.addEventListener('click', () => {
     setView('reliability');
@@ -3440,7 +3441,7 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
   const availData = availMonths.map(m => ({ month: m, value: computeDailyAvailabilityAverage(m), target: availabilityTargetForMonth(m) }));
   drawLine('chartDashAvailability', availData.map(a => monthLabel(a.month)), availData.map(a => a.value),
     availData.map(a => a.value >= a.target ? COLORS.green : COLORS.red),
-    { rotate: false, targetLine: availData.map(a => a.target), onClick: () => setView('availability'), yMin: 5, yMax: 30, ySteps: 5, showValues: true, valueFormat: v => v.toFixed(1) + '%' });
+    { smooth: true, rotate: false, targetLine: availData.map(a => a.target), onClick: () => setView('availability'), yMin: 5, yMax: 30, ySteps: 5, showValues: true, valueFormat: v => v.toFixed(1) + '%' });
   _dashboardChartData.chartDashAvailability = { title: 'Fleet Availability by Month', labelHeader: 'Month', valueHeader: 'Availability %', labels: availData.map(a => monthLabel(a.month)), values: availData.map(a => a.value) };
   const availTitleEl = document.getElementById('chartDashAvailabilityTitle');
   if (availTitleEl) availTitleEl.addEventListener('click', () => setView('availability'));
@@ -5533,7 +5534,7 @@ function renderReliability(animate = true) {
 
   const topLocoFailures = Object.entries(computeAssetTotals(countableFailures())).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const drawHBar = animate ? drawHorizontalBarChartAnimated : drawHorizontalBarChart;
-  drawHBar('chartTopLocoFailures', topLocoFailures.map(([a]) => a), topLocoFailures.map(([, c]) => c), topLocoFailures.map((_, i) => BAR_PALETTE[i % BAR_PALETTE.length]), {
+  drawHBar('chartTopLocoFailures', topLocoFailures.map(([a]) => a), topLocoFailures.map(([, c]) => c), COLORS.catViolet, {
     onClick: idx => drillToAssetFailures(topLocoFailures[idx][0]),
   });
 
