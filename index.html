@@ -3226,36 +3226,32 @@ function drawComboChartAnimated(canvasId, labels, barValues, barColor, lineSerie
   })(t0);
 }
 
-function drawDoughnutChart(canvasId, labels, values, colors, sweepFraction = 1) {
+function drawRadialBarChart(canvasId, labels, values, colors, sweepFraction = 1) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
   const total = values.reduce((a, b) => a + b, 0) || 1;
+  const maxVal = Math.max(...values, 1);
   const legendW = 140;
   const cx = (w - legendW) / 2, cy = h / 2;
-  const r = Math.min(cx, cy) - 12, rInner = r * 0.6;
+  const r = Math.min(cx, cy) - 12, rInner = r * 0.38;
+  const n = values.length;
+  const bandSpace = (r - rInner) / n;
+  const thickness = Math.max(2, bandSpace - 3);
 
-  let angle = -Math.PI / 2;
-  const maxSweep = Math.PI * 2 * sweepFraction;
-  let swept = 0;
-  values.forEach((v, i) => {
-    const full = (v / total) * Math.PI * 2;
-    const slice = Math.max(0, Math.min(full, maxSweep - swept));
-    swept += slice;
-    if (slice > 0) {
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, r, angle, angle + slice);
-      ctx.closePath();
-      ctx.fillStyle = colors[i % colors.length];
-      ctx.fill();
-    }
-    angle += full;
-  });
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.beginPath(); ctx.arc(cx, cy, rInner, 0, Math.PI * 2); ctx.fill();
-  ctx.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < n; i++) {
+    const radius = r - bandSpace * i - bandSpace / 2;
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = CHART_GRID; ctx.lineWidth = thickness; ctx.stroke();
+  }
+  for (let i = 0; i < n; i++) {
+    const radius = r - bandSpace * i - bandSpace / 2;
+    const sweep = (values[i] / maxVal) * Math.PI * 2 * sweepFraction;
+    if (sweep <= 0) continue;
+    ctx.beginPath(); ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + sweep);
+    ctx.strokeStyle = colors[i % colors.length]; ctx.lineWidth = thickness; ctx.lineCap = 'round'; ctx.stroke();
+  }
 
   ctx.fillStyle = CHART_TEXT_STRONG; ctx.font = 'bold 15px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(total, cx, cy - 6);
@@ -3272,14 +3268,14 @@ function drawDoughnutChart(canvasId, labels, values, colors, sweepFraction = 1) 
     legendY += 24;
   });
 }
-function drawDoughnutChartAnimated(canvasId, labels, values, colors) {
+function drawRadialBarChartAnimated(canvasId, labels, values, colors) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const t0 = performance.now();
   (function frame(now) {
     const t = Math.min(1, (now - t0) / 700);
     const eased = 1 - Math.pow(1 - t, 3);
-    drawDoughnutChart(canvasId, labels, values, colors, eased);
+    drawRadialBarChart(canvasId, labels, values, colors, eased);
     if (t < 1) requestAnimationFrame(frame);
   })(t0);
 }
@@ -3508,9 +3504,9 @@ function renderSubsystem(animate = true) {
     </div>
   `;
   const draw = animate ? drawBarChartAnimated : drawBarChart;
-  const drawDonut = animate ? drawDoughnutChartAnimated : drawDoughnutChart;
+  const drawRadial = animate ? drawRadialBarChartAnimated : drawRadialBarChart;
   draw('chartSubsystemSummary', ssChartEntries.map(e => e[0]), ssChartEntries.map(e => e[1]), COLORS.amber, { rotate: true, showValues: true });
-  drawDonut('chartRootCause4M', top4M.map(e => e[0]), top4M.map(e => e[1]), top4M.map(e => FOUR_M_COLORS[e[0]]));
+  drawRadial('chartRootCause4M', top4M.map(e => e[0]), top4M.map(e => e[1]), top4M.map(e => FOUR_M_COLORS[e[0]]));
   document.getElementById('ssMonthSelect').addEventListener('change', e => {
     subsystemSelectedMonth = e.target.value || null;
     renderSubsystem();
