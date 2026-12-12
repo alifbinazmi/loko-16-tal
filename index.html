@@ -191,7 +191,7 @@
     backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
     position:sticky;top:0;z-index:20;
   }
-  .topbar-titles{text-align:center;min-width:0;flex:1;}
+  .topbar-titles{text-align:center;min-width:0;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);}
   .topbar-title-row{display:inline-flex;align-items:center;gap:8px;justify-content:center;}
   .topbar-title-icon{
     width:32px;height:32px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;
@@ -799,6 +799,7 @@
     .nav-item{padding:7px 9px;font-size:12px;}
     .sidebar-foot{display:none;}
     .topbar{flex-direction:column;padding:14px 16px;gap:8px;}
+    .topbar-titles{position:static;transform:none;}
     .topbar-actions{justify-content:center;}
     .content{padding:16px;}
     .kpi-grid,.stat-grid{grid-template-columns:1fr 1fr;}
