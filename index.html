@@ -6359,10 +6359,12 @@ function animateKpiNumbers(root) {
   root.querySelectorAll('.kpi-num[data-final]').forEach(span => {
     const final = parseFloat(span.dataset.final);
     if (!Number.isFinite(final)) return;
-    const magnitude = Math.max(Math.abs(final), 5);
-    const start = final + (Math.random() * 2 - 1) * magnitude * 1.5;
+    const start = final >= 0 ? 0 : final;
+    const token = {};
+    span._kpiAnimToken = token;
     const t0 = performance.now();
     (function frame(now) {
+      if (span._kpiAnimToken !== token) return;
       const t = Math.min(1, (now - t0) / 800);
       const eased = 1 - Math.pow(1 - t, 3);
       span.textContent = fmtKm(start + (final - start) * eased);
