@@ -4411,12 +4411,29 @@ function updateYearToggleUI(animate) {
 function segmentedSliderHtml(options) {
   const n = options.length;
   const activeIdx = Math.max(0, options.findIndex(o => currentView === o.id));
-  return `<div class="segmented-slider-track" style="--n:${n};">
+  return `<div class="segmented-slider-track" style="--n:${n};" data-active-idx="${activeIdx}">
     <div class="segmented-slider-thumb" style="transform:translateX(${activeIdx * 100}%);"></div>
     ${options.map(o => `<button type="button" class="segmented-slider-option ${currentView === o.id ? 'active' : ''}" data-subview="${o.id}">${o.label}</button>`).join('')}
   </div>`;
 }
+let segmentedSliderLastIdx = null;
+function animateSegmentedSliderThumb() {
+  const track = document.querySelector('.segmented-slider-track');
+  if (!track) { segmentedSliderLastIdx = null; return; }
+  const thumb = track.querySelector('.segmented-slider-thumb');
+  const targetIdx = Number(track.dataset.activeIdx);
+  const prevIdx = segmentedSliderLastIdx;
+  segmentedSliderLastIdx = targetIdx;
+  if (!thumb || !thumb.animate || prevIdx === null || prevIdx === targetIdx) return;
+  const midIdx = (prevIdx + targetIdx) / 2;
+  thumb.animate([
+    { transform: `translateX(${prevIdx * 100}%) scale(1,1)`, offset: 0 },
+    { transform: `translateX(${midIdx * 100}%) scale(1.4,0.7)`, offset: 0.5 },
+    { transform: `translateX(${targetIdx * 100}%) scale(1,1)`, offset: 1 }
+  ], { duration: 300, easing: 'ease-in-out', fill: 'forwards' });
+}
 function wireSegmentedSlider() {
+  animateSegmentedSliderThumb();
   document.querySelectorAll('.segmented-slider-option[data-subview]').forEach(btn => {
     btn.addEventListener('click', () => setView(btn.dataset.subview));
   });
