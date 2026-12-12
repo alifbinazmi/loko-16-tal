@@ -120,7 +120,20 @@
   .sidebar.collapsed .nav-item{justify-content:center;padding:9px 0;gap:0;}
   .sidebar.collapsed .nav-label,.sidebar.collapsed .nav-count{opacity:0;max-width:0;}
   .sidebar.collapsed .nav-count{padding:0;border-width:0;margin-left:0;}
-  .sidebar.collapsed .sidebar-foot{opacity:0;max-height:0;padding-top:0;padding-bottom:0;}
+  .sidebar.collapsed .sidebar-foot{padding-left:8px;padding-right:8px;}
+  .sidebar.collapsed .sync-pill{justify-content:center;}
+  .sidebar.collapsed .sync-checkbox,
+  .sidebar.collapsed #sidebarSaveLabel{display:none;}
+  .sidebar.collapsed #saveNowBtn{width:auto;padding:9px;margin-left:auto;margin-right:auto;}
+  .sidebar.collapsed #saveNowBtn .btn-label{display:none;}
+  .sidebar.collapsed #saveNowBtn .btn-icon{display:inline-flex;}
+  .sidebar.collapsed .sidebar-stat-grid{grid-template-columns:1fr;}
+  .sidebar.collapsed .sidebar-stat-tile{align-items:center;padding:6px 2px;}
+  .sidebar.collapsed .sidebar-stat-tile .top-row{flex-direction:column;gap:2px;}
+  .sidebar.collapsed .sidebar-stat-tile .lbl{display:none;}
+  .sidebar.collapsed #tbSyncLabel{display:none;}
+  .sidebar.collapsed #logoutBtn,
+  .sidebar.collapsed #viewerModeBadge{display:none;}
   .sidebar-collapse-btn{
     all:unset;position:absolute;top:18px;right:-12px;width:24px;height:24px;border-radius:50%;
     background:var(--glass-chrome-fill);border:1px solid rgba(255,255,255,.3);
@@ -191,6 +204,8 @@
   .sync-checkbox.saved { background: var(--green); border-color: var(--green); color: #06110c; }
   .sync-checkbox.saving { background: transparent; border-color: var(--red); animation: saveIndicatorPulse 1s ease-in-out infinite; }
   .sync-checkbox.error { background: var(--amber); border-color: var(--amber); color: #1A1400; }
+  #saveNowBtn{width:100%;justify-content:center;margin-top:8px;font-size:11px;}
+  #saveNowBtn .btn-icon{display:none;}
 
   /* ---------- Main ---------- */
   .main{flex:1;min-width:0;display:flex;flex-direction:column;}
@@ -954,7 +969,7 @@
       <span id="sidebarSaveLabel">SAVED TO CLOUD</span>
       <div id="saveIndicator" class="save-indicator save-indicator-saved" title="All changes saved"></div>
     </div>
-    <button type="button" class="btn btn-ghost" id="saveNowBtn" style="width:100%;justify-content:center;margin-top:8px;font-size:11px;" title="Force-save everything to the cloud right now">Save Now</button>
+    <button type="button" class="btn btn-ghost" id="saveNowBtn" title="Force-save everything to the cloud right now"><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span><span class="btn-label">Save Now</span></button>
     <div class="sidebar-stats" id="sidebarStats"></div>
     <button type="button" class="btn btn-ghost" id="logoutBtn" style="width:100%;justify-content:center;margin-top:10px;font-size:11px;">Log out</button>    <div id="viewerModeBadge" class="dim" style="display:none;text-align:center;margin-top:8px;font-size:10.5px;">View only</div>
   </div>
@@ -1059,6 +1074,7 @@ const ICONS = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
   chevronLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
 };
 let _sidebarCollapseRedrawTimer = null;
 function applySidebarCollapsed(collapsed) {
