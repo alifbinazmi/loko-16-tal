@@ -2198,7 +2198,7 @@ function setView(id) {
   }
   renderNav(true);
   renderTopbarActions();
-  renderContent();
+  renderContent(true);
 }
 
 /* ============================================================
@@ -8020,7 +8020,15 @@ async function exportPerformanceSlides(selectedMonth) {
   }
 }
 
-function renderContent() {
+function staggerContentIn() {
+  const content = document.getElementById('content');
+  if (!content) return;
+  Array.from(content.children).forEach((el, i) => {
+    el.style.animationDelay = `${i * 60}ms`;
+    el.classList.add('stagger-in');
+  });
+}
+function renderContent(animate) {
   if (currentView === 'dashboard') renderDashboard();
   else if (currentView === 'subsystem') renderSubsystem();
   else if (currentView === 'failures') renderFailures();
@@ -8035,6 +8043,7 @@ function renderContent() {
   else if (currentView === 'peAnnualPlan2026') renderPeAnnualPlanByYear();
   else if (currentView === 'project16tal') renderProject16Tal();
   syncFilterPanel();
+  if (animate && currentView !== 'dashboard') staggerContentIn();
 }
 
 /* ============================================================
@@ -8751,7 +8760,7 @@ async function startApp() {
   }
   const initAccentEl = document.getElementById('topbarTitleAccent');
   if (initAccentEl) initAccentEl.style.background = `linear-gradient(90deg, ${initColors[0]}, ${initColors[1]})`;
-  renderContent();
+  renderContent(true);
   document.getElementById('content').addEventListener('blur', () => {
     if (pendingRealtimeRefresh) { pendingRealtimeRefresh = false; renderContentPreservingScroll(); }
   }, true);
