@@ -188,7 +188,7 @@
   }
   .year-toggle-thumb{
     position:absolute;top:3px;left:3px;height:calc(100% - 6px);width:calc((100% - 6px) / 2);
-    border-radius:8px;background:rgba(255,255,255,.92);transition:transform .18s ease;z-index:0;
+    border-radius:8px;background:rgba(255,255,255,.92);z-index:0;
   }
   .year-toggle-option{
     position:relative;z-index:1;border:none;background:none;padding:0 13px;
@@ -4269,12 +4269,27 @@ function setAppYear(year) {
   appYear = year;
   Object.keys(kpiSelectedMonth).forEach(k => { kpiSelectedMonth[k] = null; });
   Object.keys(reliabilitySelectedMonth).forEach(k => { reliabilitySelectedMonth[k] = null; });
-  updateYearToggleUI();
+  updateYearToggleUI(true);
   renderContent();
 }
-function updateYearToggleUI() {
+function updateYearToggleUI(animate) {
   const thumb = document.getElementById('yearToggleThumb');
-  if (thumb) thumb.style.transform = appYear === '2026' ? 'translateX(100%)' : 'translateX(0)';
+  const targetIndex = appYear === '2026' ? 1 : 0;
+  if (thumb) {
+    const prevIndex = thumb.dataset.idx !== undefined ? Number(thumb.dataset.idx) : targetIndex;
+    thumb.dataset.idx = targetIndex;
+    if (animate && prevIndex !== targetIndex && thumb.animate) {
+      if (thumb._yearAnim) thumb._yearAnim.cancel();
+      const from = prevIndex * 100, to = targetIndex * 100, mid = (from + to) / 2;
+      thumb._yearAnim = thumb.animate([
+        { transform: `translateX(${from}%) scale(1,1)`, borderRadius: '8px', offset: 0 },
+        { transform: `translateX(${mid}%) scale(1.35,0.68)`, borderRadius: '16px', offset: 0.5 },
+        { transform: `translateX(${to}%) scale(1,1)`, borderRadius: '8px', offset: 1 }
+      ], { duration: 320, easing: 'ease-in-out', fill: 'forwards' });
+    } else {
+      thumb.style.transform = `translateX(${targetIndex * 100}%)`;
+    }
+  }
   document.querySelectorAll('.year-toggle-option').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.year === appYear);
   });
