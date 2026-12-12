@@ -4067,7 +4067,9 @@ function renderFailures(viewKey = 'failures') {
     </tr>`;
   }).join('') : `<tr class="empty-row"><td colspan="${columns.length}">No unscheduled reports match your filters.</td></tr>`;
   document.getElementById('content').innerHTML = `
-    ${segmentedSliderHtml([{id:'failures',label:'USW'},{id:'failuresCwbg',label:'CWBG'},{id:'peUsw',label:'PE USW'}])}
+    <div style="display:flex;justify-content:flex-end;">
+      ${segmentedSliderHtml([{id:'failures',label:'USW'},{id:'failuresCwbg',label:'CWBG'},{id:'peUsw',label:'PE USW'}])}
+    </div>
     <div class="stat-grid" style="grid-template-columns:repeat(${viewKey === 'failures' ? 5 : viewKey === 'peUsw' ? 4 : 3},1fr);">
       ${viewKey === 'peUsw' ? '' : `
       <div class="stat-card">
