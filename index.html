@@ -897,8 +897,8 @@
     <div class="topbar-actions" id="topbarActions"></div>
     <div class="year-toggle-track" id="yearToggleTrack">
       <div class="year-toggle-thumb" id="yearToggleThumb"></div>
-      <button type="button" class="year-toggle-option active" data-year="2026">2026</button>
       <button type="button" class="year-toggle-option" data-year="2027">2027</button>
+      <button type="button" class="year-toggle-option" data-year="2026">2026</button>
     </div>
     <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Toggle dark mode"></button>
     <div class="topbar-clock" id="topbarClock">
@@ -995,7 +995,11 @@ let sortState = { locoPerf: { key: 'unscheduled', dir: -1 }, peSchedule: { key: 
 let columnFilters = { failures: {}, failuresCwbg: {}, peUsw: {}, incidents: {}, langgar: {}, locoPerf: {}, peSchedule: {}, peHistory: {} }; // per-view: { colKey: Set(rawValueKeys) }
 let reliabilityClassFilter = 'all';
 let reliabilityPerfMonth = 'all';
-let appYear = '2026';
+function computeDefaultAppYear() {
+  const y = new Date().getFullYear();
+  return y >= 2027 ? '2027' : '2026';
+}
+let appYear = computeDefaultAppYear();
 let reliabilityPerfYear = 'all';
 let locoPerfEffectiveRows = null;
 let openFilterPanel = null; // { view, key } | null
@@ -4268,7 +4272,7 @@ function setAppYear(year) {
 }
 function updateYearToggleUI() {
   const thumb = document.getElementById('yearToggleThumb');
-  if (thumb) thumb.style.transform = appYear === '2027' ? 'translateX(100%)' : 'translateX(0)';
+  if (thumb) thumb.style.transform = appYear === '2026' ? 'translateX(100%)' : 'translateX(0)';
   document.querySelectorAll('.year-toggle-option').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.year === appYear);
   });
@@ -8728,6 +8732,7 @@ async function handleLoginSubmit(e) {
   document.querySelectorAll('.year-toggle-option').forEach(btn => {
     btn.addEventListener('click', () => setAppYear(btn.dataset.year));
   });
+  updateYearToggleUI();
   const brandLogoEl = document.querySelector('.brand-logo');
   const loginBadgeEl = document.getElementById('loginBadge');
   if (brandLogoEl && loginBadgeEl) loginBadgeEl.src = brandLogoEl.src;
