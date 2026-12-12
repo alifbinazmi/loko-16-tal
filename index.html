@@ -181,13 +181,21 @@
   }
   .theme-toggle-btn:hover{background:rgba(255,255,255,.22);}
   .theme-toggle-btn svg{width:17px;height:17px;}
-  .year-toggle-btn{
-    all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
-    height:38px;padding:0 13px;flex-shrink:0;border-radius:10px;cursor:pointer;color:#fff;
-    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);transition:background .12s;
-    font-size:13px;font-weight:800;letter-spacing:.02em;
+  .year-toggle-track{
+    position:relative;display:flex;height:38px;flex-shrink:0;
+    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);
+    border-radius:10px;padding:3px;
   }
-  .year-toggle-btn:hover{background:rgba(255,255,255,.22);}
+  .year-toggle-thumb{
+    position:absolute;top:3px;left:3px;height:calc(100% - 6px);width:calc((100% - 6px) / 2);
+    border-radius:8px;background:rgba(255,255,255,.92);transition:transform .18s ease;z-index:0;
+  }
+  .year-toggle-option{
+    position:relative;z-index:1;border:none;background:none;padding:0 13px;
+    font-size:13px;font-weight:800;letter-spacing:.02em;color:rgba(255,255,255,.75);
+    cursor:pointer;transition:color .15s;white-space:nowrap;
+  }
+  .year-toggle-option.active{color:var(--topbar-bg-deep);}
   .sidebar-stats{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:0;}
   .sidebar-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
   .sidebar-stat-tile{display:flex;flex-direction:column;gap:3px;background:var(--panel-2);border:1px solid var(--border);border-radius:7px;padding:7px 8px;min-width:0;}
@@ -887,7 +895,11 @@
       <span class="topbar-title-accent" id="topbarTitleAccent"></span>
     </div>
     <div class="topbar-actions" id="topbarActions"></div>
-    <button type="button" class="year-toggle-btn" id="yearToggleBtn" title="Switch data year">2026</button>
+    <div class="year-toggle-track" id="yearToggleTrack">
+      <div class="year-toggle-thumb" id="yearToggleThumb"></div>
+      <button type="button" class="year-toggle-option active" data-year="2026">2026</button>
+      <button type="button" class="year-toggle-option" data-year="2027">2027</button>
+    </div>
     <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Toggle dark mode"></button>
     <div class="topbar-clock" id="topbarClock">
       <span class="topbar-clock-date" id="tbDate">&nbsp;</span>
@@ -4263,9 +4275,15 @@ function setAppYear(year) {
   appYear = year;
   Object.keys(kpiSelectedMonth).forEach(k => { kpiSelectedMonth[k] = null; });
   Object.keys(reliabilitySelectedMonth).forEach(k => { reliabilitySelectedMonth[k] = null; });
-  const btn = document.getElementById('yearToggleBtn');
-  if (btn) btn.textContent = appYear;
+  updateYearToggleUI();
   renderContent();
+}
+function updateYearToggleUI() {
+  const thumb = document.getElementById('yearToggleThumb');
+  if (thumb) thumb.style.transform = appYear === '2027' ? 'translateX(100%)' : 'translateX(0)';
+  document.querySelectorAll('.year-toggle-option').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.year === appYear);
+  });
 }
 function segmentedSliderHtml(options) {
   const n = options.length;
@@ -8715,11 +8733,9 @@ async function handleLoginSubmit(e) {
   applyTheme(savedTheme);
   const themeToggleBtn = document.getElementById('themeToggleBtn');
   if (themeToggleBtn) themeToggleBtn.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
-  const yearToggleBtn = document.getElementById('yearToggleBtn');
-  if (yearToggleBtn) {
-    yearToggleBtn.textContent = appYear;
-    yearToggleBtn.addEventListener('click', () => setAppYear(appYear === '2026' ? '2027' : '2026'));
-  }
+  document.querySelectorAll('.year-toggle-option').forEach(btn => {
+    btn.addEventListener('click', () => setAppYear(btn.dataset.year));
+  });
   const brandLogoEl = document.querySelector('.brand-logo');
   const loginBadgeEl = document.getElementById('loginBadge');
   if (brandLogoEl && loginBadgeEl) loginBadgeEl.src = brandLogoEl.src;
