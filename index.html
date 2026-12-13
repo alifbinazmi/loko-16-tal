@@ -2261,7 +2261,7 @@ const NAV = [
   { id: 'peUsw', label: 'PE USW', icon: 'failure', subtitle: 'Unscheduled report log &mdash; PE-focused columns', hidden: true },
   { id: 'subsystem', label: 'Sub-System Summary', icon: 'subsystem', subtitle: 'Live tally by sub-system &times; locomotive &mdash; syncs automatically with Unscheduled Reports' },
   { id: 'incidents', label: 'Incident & Accident', icon: 'octagonAlert', subtitle: 'Asset failures reported from operation', group: ['incidents', 'langgar'] },
-  { id: 'langgar', label: 'Accidents', icon: 'langgar', subtitle: 'Assets taken out of operation after an accident on the track (e.g. hitting cattle, sheep, pigs or other wildlife)', hidden: true },
+  { id: 'langgar', label: 'Accidents', icon: 'langgar', subtitle: 'Assets taken out of operation after an accident on the track', hidden: true },
   { id: 'project16tal', label: 'Project', icon: 'layers', subtitle: 'Fleet upgrade/modification tracking by class' },
 ];
 const LIMITED_VIEWER_NAV_IDS = ['dashboard', 'masterplan', 'peAnnualPlan2026', 'failures', 'failuresCwbg', 'peUsw', 'incidents', 'langgar'];
@@ -2350,7 +2350,7 @@ function positionNavThumb(animate) {
 // Grouped tabs that show their own topbar title (sidebar keeps the group label)
 const VIEW_TITLE_OVERRIDES = {
   incidents: { label: 'Incident', subtitle: 'Asset failures reported from operation' },
-  langgar: { label: 'Accident', subtitle: 'Assets taken out of operation after an accident on the track (e.g. hitting cattle, sheep, pigs or other wildlife)' }
+  langgar: { label: 'Accident', subtitle: 'Assets taken out of operation after an accident on the track' }
 };
 function setView(id) {
   if (isLimitedViewer() && !LIMITED_VIEWER_NAV_IDS.includes(id)) id = 'dashboard';
