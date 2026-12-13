@@ -2260,8 +2260,8 @@ const NAV = [
   { id: 'failuresCwbg', label: 'Unscheduled by CWBG', icon: 'wrench', subtitle: 'Unscheduled reports sent to CWBG for further repair', hidden: true },
   { id: 'peUsw', label: 'PE USW', icon: 'failure', subtitle: 'Unscheduled report log &mdash; PE-focused columns', hidden: true },
   { id: 'subsystem', label: 'Sub-System Summary', icon: 'subsystem', subtitle: 'Live tally by sub-system &times; locomotive &mdash; syncs automatically with Unscheduled Reports' },
-  { id: 'incidents', label: 'Incident & Accident', icon: 'octagonAlert', subtitle: 'Operational incident and accident log', group: ['incidents', 'langgar'] },
-  { id: 'langgar', label: 'Accidents', icon: 'langgar', subtitle: 'Laporan insiden operasi di Wilayah Timur 2026', hidden: true },
+  { id: 'incidents', label: 'Incident & Accident', icon: 'octagonAlert', subtitle: 'Asset failures reported from operation', group: ['incidents', 'langgar'] },
+  { id: 'langgar', label: 'Accidents', icon: 'langgar', subtitle: 'Assets taken out of operation after an accident on the track (e.g. hitting cattle, sheep, pigs or other wildlife)', hidden: true },
   { id: 'project16tal', label: 'Project', icon: 'layers', subtitle: 'Fleet upgrade/modification tracking by class' },
 ];
 const LIMITED_VIEWER_NAV_IDS = ['dashboard', 'masterplan', 'peAnnualPlan2026', 'failures', 'failuresCwbg', 'peUsw', 'incidents', 'langgar'];
@@ -2347,14 +2347,20 @@ function positionNavThumb(animate) {
   navThumbLastRect = target;
 }
 
+// Grouped tabs that show their own topbar title (sidebar keeps the group label)
+const VIEW_TITLE_OVERRIDES = {
+  incidents: { label: 'Incident', subtitle: 'Asset failures reported from operation' },
+  langgar: { label: 'Accident', subtitle: 'Assets taken out of operation after an accident on the track (e.g. hitting cattle, sheep, pigs or other wildlife)' }
+};
 function setView(id) {
   if (isLimitedViewer() && !LIMITED_VIEWER_NAV_IDS.includes(id)) id = 'dashboard';
   currentView = id;
   searchTerm = '';
   const cfg = NAV.find(n => n.id === id);
   const titleCfg = NAV.find(n => (n.group || [n.id]).includes(id)) || cfg;
-  document.getElementById('viewTitle').textContent = titleCfg.label;
-  document.getElementById('viewSubtitle').innerHTML = titleCfg.subtitle;
+  const titleOverride = VIEW_TITLE_OVERRIDES[id];
+  document.getElementById('viewTitle').textContent = titleOverride ? titleOverride.label : titleCfg.label;
+  document.getElementById('viewSubtitle').innerHTML = titleOverride ? titleOverride.subtitle : titleCfg.subtitle;
   const colors = VIEW_COLORS[titleCfg.id] || ['var(--brand)', 'var(--brand-soft)'];
   const iconEl = document.getElementById('topbarTitleIcon');
   if (iconEl) {
