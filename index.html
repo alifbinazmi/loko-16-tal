@@ -748,8 +748,11 @@
   /* Light theme: the glass reads dark over the backdrop, so pop-up text goes white. */
   :root:not([data-theme="dark"]) .modal{
     --text:#FFFFFF;--text-dim:rgba(255,255,255,.85);--text-faint:rgba(255,255,255,.65);--border-soft:rgba(255,255,255,.18);
+    --brand:#FF9E9E;--red:#FF9E9E;
     color:var(--text);
   }
+  :root:not([data-theme="dark"]) .modal .btn-primary{background:#B02020;border-color:#B02020;}
+  :root:not([data-theme="dark"]) .modal .btn-primary:hover{background:#D64545;border-color:#D64545;}
   :root:not([data-theme="dark"]) .modal .field input,
   :root:not([data-theme="dark"]) .modal .field select,
   :root:not([data-theme="dark"]) .modal .field textarea,
