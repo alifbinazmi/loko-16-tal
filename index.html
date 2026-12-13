@@ -790,6 +790,11 @@
   body.viewer-mode #assetFlagPopup input,
   body.viewer-mode #assetFlagPopup select{pointer-events:none;background:var(--panel-2);}
   body.viewer-mode #viewerModeBadge{display:inline;}
+  body.viewer-mode .table-scroll.drag-scroll,
+  body.viewer-mode .table-scroll.drag-scroll tbody tr[data-idx],
+  body.viewer-mode .table-scroll.drag-scroll td{cursor:grab;}
+  body.viewer-mode .table-scroll.drag-scroll.dragging,
+  body.viewer-mode .table-scroll.drag-scroll.dragging *{cursor:grabbing !important;user-select:none;}
 
   /* ---------- Login screen ---------- */
   body:not(.authed) .sidebar, body:not(.authed) .main{display:none;}
@@ -4243,6 +4248,35 @@ let failuresTopAssetSelectedMonth = { failures: null, failuresCwbg: null, peUsw:
 let failuresPeOverdueSelectedMonth = { failures: null, failuresCwbg: null, peUsw: null };
 let failuresMkbfSelectedMonth = { failures: null, failuresCwbg: null, peUsw: null };
 let failuresTopPeTypeSelectedMonth = { failures: null, failuresCwbg: null, peUsw: null };
+/* Viewer-only: click-and-drag a wide table to pan it (hand cursor) */
+function enableDragScroll(el) {
+  if (!el || el.dataset.dragScroll) return;
+  el.dataset.dragScroll = '1';
+  el.classList.add('drag-scroll');
+  el.addEventListener('mousedown', e => {
+    if (e.button !== 0 || e.target.closest('input, select, textarea')) return;
+    const startX = e.clientX, startY = e.clientY;
+    const startLeft = el.scrollLeft, startTop = el.scrollTop;
+    let moved = false;
+    const onMove = ev => {
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      if (!moved && Math.abs(dx) + Math.abs(dy) > 5) { moved = true; el.classList.add('dragging'); }
+      if (moved) { ev.preventDefault(); el.scrollLeft = startLeft - dx; el.scrollTop = startTop - dy; }
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      el.classList.remove('dragging');
+      if (moved) {
+        const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+        window.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+      }
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+}
 function renderFailures(viewKey = 'failures') {
   const sourceArr = viewKey === 'peUsw' ? DATA.peUsw : DATA.failures;
   const baseRows = viewKey === 'failuresCwbg' ? DATA.failures.filter(f => f.parentRid) : viewKey === 'peUsw' ? DATA.peUsw : DATA.failures.filter(f => !f.parentRid);
@@ -4397,6 +4431,7 @@ function renderFailures(viewKey = 'failures') {
   wireComponentToggles();
   wireFilterButtons();
   wireFailurePopups();
+  if (isViewer()) enableDragScroll(document.querySelector('.content .table-scroll'));
   const depotMonthSelectEl = document.getElementById('failuresDepotMonthSelect');
   if (depotMonthSelectEl) depotMonthSelectEl.addEventListener('change', e => {
     failuresDepotSelectedMonth[viewKey] = e.target.value || null;
