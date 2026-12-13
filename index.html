@@ -128,6 +128,8 @@
   .sidebar.collapsed #saveNowBtn{display:flex;width:auto;padding:9px;margin-left:auto;margin-right:auto;}
   .sidebar.collapsed #saveNowBtn .btn-label{display:none;}
   .sidebar.collapsed #saveNowBtn .btn-icon{display:inline-flex;}
+  .sidebar.collapsed #saveNowBtn.saving .btn-icon svg{display:none;}
+  .sidebar.collapsed #saveNowBtn.saving .btn-icon::after{content:'';display:block;width:14px;height:14px;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:saveSpin .7s linear infinite;}
   .sidebar.collapsed .sidebar-stat-grid{grid-template-columns:1fr;}
   .sidebar.collapsed .sidebar-stat-tile{align-items:center;padding:6px 2px;}
   .sidebar.collapsed .sidebar-stat-tile .top-row{flex-direction:column;gap:2px;}
@@ -338,6 +340,7 @@
   .fleet-overview-sticky{position:sticky;top:0;z-index:15;background:var(--glass-fill);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);padding-bottom:10px;transform:translateZ(0);will-change:transform;}
   .view{display:none;}
   .view.active{display:block;animation:fadeIn .18s ease;}
+  @keyframes saveSpin{to{transform:rotate(360deg);}}
   @keyframes fadeIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
   @keyframes dashCardIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
   .stagger-in{animation:dashCardIn .4s ease both;}
@@ -1937,11 +1940,15 @@ async function saveKey(key) {
 }
 async function saveAllNow() {
   const btn = document.getElementById('saveNowBtn');
-  const lbl = btn && btn.querySelector('.btn-label');
-  if (btn) { btn.disabled = true; if (lbl) lbl.textContent = 'Saving…'; }
-  const results = await Promise.all(DATA_KEYS.map(k => saveKey(k)));
+  const btnHtml = label => `<span class="btn-icon">${ICONS.save}</span><span class="btn-label">${label}</span>`;
+  if (btn) { btn.disabled = true; btn.classList.add('saving'); btn.innerHTML = btnHtml('Saving…'); }
+  // Keep the spinner up for at least 600ms so even a quick save shows motion.
+  const [results] = await Promise.all([
+    Promise.all(DATA_KEYS.map(k => saveKey(k))),
+    new Promise(r => setTimeout(r, 600))
+  ]);
   const allOk = results.every(Boolean);
-  if (btn) { btn.disabled = false; if (lbl) lbl.textContent = 'Save Now'; }
+  if (btn) { btn.disabled = false; btn.classList.remove('saving'); btn.innerHTML = btnHtml('Save Now'); }
   toast(allOk ? 'All changes saved to the cloud' : 'Some changes failed to save — try again', !allOk);
 }
 /* Re-fetches the current server copy of a key, for mutations that need to
