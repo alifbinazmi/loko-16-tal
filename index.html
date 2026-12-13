@@ -2394,8 +2394,8 @@ function renderTopbarActions() {
   }
   leftEl.innerHTML = currentView === 'failures' ? `<button class="btn btn-ghost" id="uswExportBtn" title="Export to Excel" style="padding:9px;">${ICONS.download}</button>`
     : currentView === 'failuresCwbg' || currentView === 'peUsw' ? `<button class="btn btn-ghost" style="padding:9px;visibility:hidden;" tabindex="-1" aria-hidden="true">${ICONS.download}</button>`
-    : currentView === 'incidents' ? `<button class="btn" id="incidentExportBtn">Export to Excel</button>`
-    : currentView === 'langgar' ? `<button class="btn" id="langgarExportBtn">Export to Excel</button>`
+    : currentView === 'incidents' ? `<button class="btn btn-ghost" id="incidentExportBtn" title="Export to Excel" aria-label="Export to Excel" style="padding:9px;">${ICONS.download}</button>`
+    : currentView === 'langgar' ? `<button class="btn btn-ghost" id="langgarExportBtn" title="Export to Excel" aria-label="Export to Excel" style="padding:9px;">${ICONS.download}</button>`
     : '';
   if (currentView === 'subsystem' || currentView === 'reliability' || currentView === 'availability' || currentView === 'dailyStatus' || currentView === 'masterplan' || currentView === 'peAnnualPlan2026') { el.innerHTML = ''; return; }
   const labelMap = { failures: 'Unscheduled Report', incidents: '16-TAL Incident', langgar: '16-TAL Accident' };
@@ -2859,7 +2859,7 @@ function renderDashboard(animate = true) {
 
     <div class="section-eyebrow">Monthly Trends</div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px;">
-      <button type="button" class="btn btn-ghost" id="dashExportBtn">Export Dashboard to Excel</button>
+      <button type="button" class="btn btn-ghost" id="dashExportBtn" title="Export Dashboard to Excel" aria-label="Export Dashboard to Excel" style="padding:9px;">${ICONS.download}</button>
     </div>
     <div class="chart-grid">
       <div class="chart-panel"><h3 id="chartDashAvailabilityTitle" style="cursor:pointer;">Fleet Availability by Month<span class="chart-badge" id="chartDashAvailabilityBadge"></span></h3><div class="chart-wrap"><canvas id="chartDashAvailability"></canvas></div></div>
@@ -3921,8 +3921,8 @@ function loadPptxGenJsLib() {
 }
 async function exportDashboardToExcel() {
   const btn = document.getElementById('dashExportBtn');
-  const originalLabel = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Preparing export…'; }
+  const originalLabel = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = 'Preparing export…'; }
   try {
     await loadExcelJsLib();
     const wb = new ExcelJS.Workbook();
@@ -3946,7 +3946,7 @@ async function exportDashboardToExcel() {
     console.error('Dashboard export failed', e);
     toast('Export failed — check your connection and try again', true);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
+    if (btn) { btn.disabled = false; btn.innerHTML = originalLabel; }
   }
 }
 const USW_EXPORT_COLUMN_GROUPS = [
@@ -4111,8 +4111,8 @@ async function exportUswToExcel({ asset = 'all', year = 'all', columnKeys = USW_
 }
 async function exportIncidentsToExcel() {
   const btn = document.getElementById('incidentExportBtn');
-  const originalLabel = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Preparing export…'; }
+  const originalLabel = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = 'Preparing export…'; }
   try {
     await loadExcelJsLib();
     const wb = new ExcelJS.Workbook();
@@ -4132,13 +4132,13 @@ async function exportIncidentsToExcel() {
     console.error('Incident export failed', e);
     toast('Export failed — check your connection and try again', true);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
+    if (btn) { btn.disabled = false; btn.innerHTML = originalLabel; }
   }
 }
 async function exportLanggarToExcel() {
   const btn = document.getElementById('langgarExportBtn');
-  const originalLabel = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Preparing export…'; }
+  const originalLabel = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = 'Preparing export…'; }
   try {
     await loadExcelJsLib();
     const wb = new ExcelJS.Workbook();
@@ -4157,7 +4157,7 @@ async function exportLanggarToExcel() {
     console.error('Accident export failed', e);
     toast('Export failed — check your connection and try again', true);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
+    if (btn) { btn.disabled = false; btn.innerHTML = originalLabel; }
   }
 }
 function wireComponentToggles() {
