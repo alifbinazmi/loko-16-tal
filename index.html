@@ -2392,10 +2392,10 @@ function renderTopbarActions() {
     document.getElementById('dashSlidesBtn').addEventListener('click', openPerformanceSlidesModal);
     return;
   }
-  leftEl.innerHTML = currentView === 'failures' ? `<button class="btn btn-ghost" id="uswExportBtn" title="Export to Excel" style="padding:9px;">${ICONS.download}</button>`
-    : currentView === 'failuresCwbg' || currentView === 'peUsw' ? `<button class="btn btn-ghost" style="padding:9px;visibility:hidden;" tabindex="-1" aria-hidden="true">${ICONS.download}</button>`
-    : currentView === 'incidents' ? `<button class="btn btn-ghost" id="incidentExportBtn" title="Export to Excel" aria-label="Export to Excel" style="padding:9px;">${ICONS.download}</button>`
-    : currentView === 'langgar' ? `<button class="btn btn-ghost" id="langgarExportBtn" title="Export to Excel" aria-label="Export to Excel" style="padding:9px;">${ICONS.download}</button>`
+  leftEl.innerHTML = currentView === 'failures' ? `<button class="btn ds-wa-btn" id="uswExportBtn" title="Export to Excel" aria-label="Export to Excel">${ICONS.download}</button>`
+    : currentView === 'failuresCwbg' || currentView === 'peUsw' ? `<button class="btn ds-wa-btn" style="visibility:hidden;" tabindex="-1" aria-hidden="true">${ICONS.download}</button>`
+    : currentView === 'incidents' ? `<button class="btn ds-wa-btn" id="incidentExportBtn" title="Export to Excel" aria-label="Export to Excel">${ICONS.download}</button>`
+    : currentView === 'langgar' ? `<button class="btn ds-wa-btn" id="langgarExportBtn" title="Export to Excel" aria-label="Export to Excel">${ICONS.download}</button>`
     : '';
   if (currentView === 'subsystem' || currentView === 'reliability' || currentView === 'availability' || currentView === 'dailyStatus' || currentView === 'masterplan' || currentView === 'peAnnualPlan2026') { el.innerHTML = ''; return; }
   const labelMap = { failures: 'Unscheduled Report', incidents: '16-TAL Incident', langgar: '16-TAL Accident' };
@@ -2859,7 +2859,7 @@ function renderDashboard(animate = true) {
 
     <div class="section-eyebrow">Monthly Trends</div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px;">
-      <button type="button" class="btn btn-ghost" id="dashExportBtn" title="Export Dashboard to Excel" aria-label="Export Dashboard to Excel" style="padding:9px;">${ICONS.download}</button>
+      <button type="button" class="btn ds-wa-btn" id="dashExportBtn" title="Export Dashboard to Excel" aria-label="Export Dashboard to Excel">${ICONS.download}</button>
     </div>
     <div class="chart-grid">
       <div class="chart-panel"><h3 id="chartDashAvailabilityTitle" style="cursor:pointer;">Fleet Availability by Month<span class="chart-badge" id="chartDashAvailabilityBadge"></span></h3><div class="chart-wrap"><canvas id="chartDashAvailability"></canvas></div></div>
