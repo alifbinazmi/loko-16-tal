@@ -2267,9 +2267,9 @@ const NAV = [
   { id: 'failuresCwbg', label: 'Unscheduled by CWBG', icon: 'wrench', subtitle: 'Unscheduled reports sent to CWBG for further repair', hidden: true },
   { id: 'peUsw', label: 'PE USW', icon: 'failure', subtitle: 'Unscheduled report log &mdash; PE-focused columns', hidden: true },
   { id: 'subsystem', label: 'Sub-System Summary', icon: 'subsystem', subtitle: 'Live tally by sub-system &times; locomotive &mdash; syncs automatically with Unscheduled Reports' },
-  { id: 'incidents', label: '16-TAL Incident & Accident', icon: 'octagonAlert', subtitle: 'Operational incident and accident log', group: ['incidents', 'langgar'] },
-  { id: 'langgar', label: '16-TAL Accidents', icon: 'langgar', subtitle: 'Laporan insiden operasi di Wilayah Timur 2026', hidden: true },
-  { id: 'project16tal', label: '16-TAL Project', icon: 'layers', subtitle: 'Fleet upgrade/modification tracking by class' },
+  { id: 'incidents', label: 'Incident & Accident', icon: 'octagonAlert', subtitle: 'Operational incident and accident log', group: ['incidents', 'langgar'] },
+  { id: 'langgar', label: 'Accidents', icon: 'langgar', subtitle: 'Laporan insiden operasi di Wilayah Timur 2026', hidden: true },
+  { id: 'project16tal', label: 'Project', icon: 'layers', subtitle: 'Fleet upgrade/modification tracking by class' },
 ];
 const LIMITED_VIEWER_NAV_IDS = ['dashboard', 'masterplan', 'peAnnualPlan2026', 'failures', 'failuresCwbg', 'peUsw', 'incidents', 'langgar'];
 const NAV_LOGOS = {
@@ -2391,7 +2391,7 @@ function renderLanggarMonthControl() {
   return `
     <div class="sortby-box">
       ${ICONS.calendar}
-      <select id="langgarMonthSelect" aria-label="Filter 16-TAL accidents by month">
+      <select id="langgarMonthSelect" aria-label="Filter accidents by month">
         <option value="">All months</option>
         ${months.map(m => `<option value="${m}" ${langgarSelectedMonth === m ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}
       </select>
@@ -2421,7 +2421,7 @@ function renderTopbarActions() {
     : currentView === 'langgar' ? `<button class="btn ds-wa-btn" id="langgarExportBtn" title="Export to Excel" aria-label="Export to Excel">${ICONS.download}</button>`
     : '';
   if (currentView === 'subsystem' || currentView === 'reliability' || currentView === 'availability' || currentView === 'dailyStatus' || currentView === 'masterplan' || currentView === 'peAnnualPlan2026') { el.innerHTML = ''; return; }
-  const labelMap = { failures: 'Unscheduled Report', incidents: '16-TAL Incident', langgar: '16-TAL Accident' };
+  const labelMap = { failures: 'Unscheduled Report', incidents: 'Incident', langgar: 'Accident' };
   const activeFilterCount = ['failures','failuresCwbg','peUsw','incidents','langgar'].includes(currentView) ? countActiveFilters(currentView) : 0;
   el.innerHTML = `
     ${currentView === 'failures' || currentView === 'failuresCwbg' || currentView === 'peUsw' ? segmentedSliderHtml([{id:'failures',label:'USW'},{id:'failuresCwbg',label:'CWBG'},{id:'peUsw',label:'PE USW'}]) : ''}
@@ -2809,9 +2809,9 @@ function buildOrderedKpiCards() {
       </div>`,
     incidents: `
       <div class="kpi" style="--accent:var(--blue)" data-kpi="incidents" data-nav-view="incidents">
-        <div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>Total 16-TAL Incidents</span>${kpiMonthSelectHtml('incidents')}</div>
+        <div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>Total Incidents</span>${kpiMonthSelectHtml('incidents')}</div>
         <div class="kpi-value">${kpiNumHtml(incidentsV.count)}</div>
-        <div class="kpi-foot">${kpiFootHtml('incidents', 'Total 16-TAL Incidents', incidentsV)}</div>
+        <div class="kpi-foot">${kpiFootHtml('incidents', 'Total Incidents', incidentsV)}</div>
         <div class="kpi-corner">${ICONS.incident}</div>
       </div>`,
     running: `
@@ -2823,7 +2823,7 @@ function buildOrderedKpiCards() {
       </div>`,
     langgar: `
       <div class="kpi" style="--accent:var(--indigo)" data-kpi="langgar" data-nav-view="langgar">
-        <div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>16-TAL Accidents</span>${kpiMonthSelectHtml('langgar')}</div>
+        <div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>Accidents</span>${kpiMonthSelectHtml('langgar')}</div>
         <div class="kpi-value">${kpiNumHtml(langgarV.count)}</div>
         <div class="kpi-foot">${kpiFootHtml('langgar', 'Wilayah Timur, 01/01&ndash;31/12/' + appYear, langgarV)}</div>
         <div class="kpi-corner">${ICONS.langgar}</div>
@@ -2889,7 +2889,7 @@ function renderDashboard(animate = true) {
       <div class="chart-panel"><h3 id="chartDashReliabilityTitle" style="cursor:pointer;">Reliability (MKBF) by Month<span class="chart-badge" id="chartDashReliabilityBadge"></span></h3><div class="chart-wrap"><canvas id="chartDashReliability"></canvas></div></div>
       <div class="chart-panel"><h3 id="chartDashPeTitle" style="cursor:pointer;">PE Completions by Month<span class="chart-badge" id="chartDashPeBadge"></span></h3><div class="chart-wrap"><canvas id="chartDashPe"></canvas></div></div>
       <div class="chart-panel"><h3 id="chartMonthlyTitle" style="cursor:pointer;">Monthly Unscheduled Trend<span class="chart-badge" id="chartMonthlyBadge"></span></h3><div class="chart-wrap"><canvas id="chartMonthly"></canvas></div></div>
-      <div class="chart-panel"><h3 id="chartMonthlyIncidentsTitle" style="cursor:pointer;">Monthly 16-TAL Incidents<span class="chart-badge" id="chartMonthlyIncidentsBadge"></span></h3><div class="chart-wrap"><canvas id="chartMonthlyIncidents"></canvas></div></div>
+      <div class="chart-panel"><h3 id="chartMonthlyIncidentsTitle" style="cursor:pointer;">Monthly Incidents<span class="chart-badge" id="chartMonthlyIncidentsBadge"></span></h3><div class="chart-wrap"><canvas id="chartMonthlyIncidents"></canvas></div></div>
       <div class="chart-panel"><h3 id="chartDashRunningTitle" style="cursor:pointer;">Total Running (km) by Month<span class="chart-badge" id="chartDashRunningBadge"></span></h3><div class="chart-wrap"><canvas id="chartDashRunning"></canvas></div></div>
     </div>
 
@@ -3510,7 +3510,7 @@ function drawDashboardCharts(ssTotals, assetTotals, animate = true) {
     showValues: true,
     yMin: 0, yMax: 40, ySteps: 8,
   });
-  _dashboardChartData.chartMonthlyIncidents = { title: 'Monthly 16-TAL Incidents', labelHeader: 'Month', valueHeader: 'Incidents', labels: incMonths.map(incidentMonthShortLabel), values: incMonths.map(m => incMonthCounts[m]) };
+  _dashboardChartData.chartMonthlyIncidents = { title: 'Monthly Incidents', labelHeader: 'Month', valueHeader: 'Incidents', labels: incMonths.map(incidentMonthShortLabel), values: incMonths.map(m => incMonthCounts[m]) };
   const chartMonthlyIncidentsTitleEl = document.getElementById('chartMonthlyIncidentsTitle');
   if (chartMonthlyIncidentsTitleEl) chartMonthlyIncidentsTitleEl.addEventListener('click', () => setView('incidents'));
 
@@ -4767,7 +4767,7 @@ function renderLanggar() {
       <td class="wrap" title="${esc(l.jenisKerosakan)}">${esc(l.jenisKerosakan)}</td>
       <td class="wrap dim" title="${esc(l.kronologi)}">${(l.kronologi || '').split('\\n')[0] ? esc((l.kronologi||'').split('\\n')[0]).slice(0,140) : ''}</td>
       <td class="dim" style="position:relative;">${esc(l.noCmms)}<span class="row-edit-flag">${ICONS.edit}Edit</span></td>
-    </tr>`).join('') : `<tr class="empty-row"><td colspan="${LANGGAR_COLUMNS.length}">No 16-TAL Accident cases match your filters.</td></tr>`;
+    </tr>`).join('') : `<tr class="empty-row"><td colspan="${LANGGAR_COLUMNS.length}">No Accident cases match your filters.</td></tr>`;
 
   document.getElementById('content').innerHTML = `
     ${toggleSwitchHtml({id:'incidents',label:'Incident'},{id:'langgar',label:'Accident'})}
@@ -5571,7 +5571,7 @@ function renderReliability(animate = true) {
             <tbody>${monthlyRows}${futureMonthRows}</tbody>
           </table>
         </div>
-        <div class="row-count">Running (km) is the fleet-wide Total Final KM summed from the Daily Status tab for that month. Failures are from the original Reliability_Loco_16-TAL.xlsx logs through June 2026, and live 16-TAL Incident records (status = FAIL only) from July 2026 onward. MKBF = Running km &divide; Failures for that month, against a ${fmtKm(MKBF_TARGET_KM)} km target.</div>
+        <div class="row-count">Running (km) is the fleet-wide Total Final KM summed from the Daily Status tab for that month. Failures are from the original Reliability_Loco_16-TAL.xlsx logs through June 2026, and live Incident records (status = FAIL only) from July 2026 onward. MKBF = Running km &divide; Failures for that month, against a ${fmtKm(MKBF_TARGET_KM)} km target.</div>
       </div>
       </div>
 
@@ -8517,7 +8517,7 @@ function openModal(view, editIdx = null, prefill = null) {
     `;
   } else if (view === 'incidents') {
     const gv = k => rec ? esc(rec[k] ?? '') : '';
-    title = rec ? (rec.asset ? `Edit Incident \u2014 Asset ${esc(rec.asset)}` : `Add Incident \u2014 ${esc(monthLabelLong(rec.month))}, Day ${esc(rec.day)}`) : 'New 16-TAL Incident';
+    title = rec ? (rec.asset ? `Edit Incident \u2014 Asset ${esc(rec.asset)}` : `Add Incident \u2014 ${esc(monthLabelLong(rec.month))}, Day ${esc(rec.day)}`) : 'New Incident';
     formHtml = `
       <div class="form-grid">
         <div class="field"><label>Month *</label><input type="month" id="i_month" value="${rec ? esc(rec.month) : dailyStatusMonth}" required></div>
@@ -8538,7 +8538,7 @@ function openModal(view, editIdx = null, prefill = null) {
     `;
   } else if (view === 'langgar') {
     const gv = k => rec ? esc(rec[k] ?? '') : '';
-    title = rec ? `Edit 16-TAL Accident #${esc(rec.bilKes)}` : 'New 16-TAL Accident';
+    title = rec ? `Edit Accident #${esc(rec.bilKes)}` : 'New Accident';
     formHtml = `
       <div class="form-grid">
         <div class="field"><label>Date of Incident *</label><input type="date" lang="en-GB" id="l_tarikh" value="${rec ? toDateInputValue(rec.tarikh) : ''}" required></div>
@@ -8789,7 +8789,7 @@ function readPeHistoryForm() {
    trusting this browser's own (possibly stale) array index — see
    fetchFreshKey. Every array record type now has one of these. */
 const RECORD_ID_FIELD = { failures: 'rid', peUsw: 'rid', incidents: 'iid', langgar: 'bilKes', peHistory: 'id' };
-const NEW_REPORT_TOAST = { failures: 'Unscheduled report added', peUsw: 'PE USW report added', incidents: 'Incident added', langgar: '16-TAL Accident added', peHistory: 'PE record added' };
+const NEW_REPORT_TOAST = { failures: 'Unscheduled report added', peUsw: 'PE USW report added', incidents: 'Incident added', langgar: 'Accident added', peHistory: 'PE record added' };
 
 async function saveNewReport(view) {
   let rec;
