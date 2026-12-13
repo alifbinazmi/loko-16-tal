@@ -2378,27 +2378,6 @@ function setView(id) {
 /* ============================================================
    TOPBAR ACTIONS (search + new report button per view)
    ============================================================ */
-let langgarSelectedMonth = null; // null = all months
-function renderLanggarMonthControl() {
-  const months = [...new Set(DATA.langgar.map(l => monthKey(l.tarikh)).filter(Boolean))].sort();
-  return `
-    <div class="sortby-box">
-      ${ICONS.calendar}
-      <select id="langgarMonthSelect" aria-label="Filter accidents by month">
-        <option value="">All months</option>
-        ${months.map(m => `<option value="${m}" ${langgarSelectedMonth === m ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}
-      </select>
-    </div>`;
-}
-function wireLanggarMonthControl() {
-  const sel = document.getElementById('langgarMonthSelect');
-  if (!sel) return;
-  sel.addEventListener('change', () => {
-    langgarSelectedMonth = sel.value || null;
-    renderContent();
-    renderTopbarActions();
-  });
-}
 function renderTopbarActions() {
   const el = document.getElementById('topbarActions');
   const leftEl = document.getElementById('topbarLeftActions');
@@ -2418,7 +2397,6 @@ function renderTopbarActions() {
   const activeFilterCount = ['failures','failuresCwbg','peUsw','incidents','langgar'].includes(currentView) ? countActiveFilters(currentView) : 0;
   el.innerHTML = `
     ${currentView === 'failures' || currentView === 'failuresCwbg' || currentView === 'peUsw' ? segmentedSliderHtml([{id:'failures',label:'USW'},{id:'failuresCwbg',label:'CWBG'},{id:'peUsw',label:'PE USW'}]) : ''}
-    ${currentView === 'langgar' ? renderLanggarMonthControl() : ''}
     ${activeFilterCount ? `<button class="btn btn-ghost" id="clearFiltersBtn" style="font-size:11.5px;padding:8px 12px;">${filterIcon()}Clear filters (${activeFilterCount})</button>` : ''}
     <div class="search-box">${ICONS.search}<input id="searchInput" placeholder="Search records..." value="${esc(searchTerm)}"/></div>
     ${currentView === 'project16tal' ? '' : currentView !== 'failuresCwbg' ? `<button class="btn btn-success ds-wa-btn" id="newReportBtn" title="New Report" aria-label="New Report">${ICONS.plus}</button>` : `<button class="btn btn-success ds-wa-btn" style="visibility:hidden;" tabindex="-1" aria-hidden="true">${ICONS.plus}</button>`}
@@ -2427,7 +2405,6 @@ function renderTopbarActions() {
   const newReportBtn = document.getElementById('newReportBtn');
   if (newReportBtn) newReportBtn.addEventListener('click', () => openModal(currentView));
   if (currentView === 'failures' || currentView === 'failuresCwbg' || currentView === 'peUsw') wireSegmentedSlider();
-  if (currentView === 'langgar') wireLanggarMonthControl();
   const clearBtn = document.getElementById('clearFiltersBtn');
   if (clearBtn) clearBtn.addEventListener('click', () => clearAllFilters(currentView));
   const uswExportBtn = document.getElementById('uswExportBtn');
@@ -4745,7 +4722,6 @@ const LANGGAR_COLUMNS = [
 function renderLanggar() {
   let rows = DATA.langgar
     .filter(l => matchesSearch(l, ['lokasi','noTren','stokereta','driver','jenisKerosakan','kronologi']));
-  if (langgarSelectedMonth) rows = rows.filter(l => monthKey(l.tarikh) === langgarSelectedMonth);
   rows = applyColumnFilters('langgar', rows);
   const st = sortState.langgar;
   rows = st && st.key ? sortRows(rows, 'langgar', (r,k) => r[k]) : rows.slice().reverse();
@@ -4773,7 +4749,7 @@ function renderLanggar() {
           <tbody>${body}</tbody>
         </table>
       </div>
-      <div class="row-count">${rows.length} of ${DATA.langgar.length} records shown &middot; ${st && st.key ? 'sorted by ' + esc(LANGGAR_COLUMNS.find(c=>c.key===st.key).label) + (st.dir===-1?' (desc)':' (asc)') : 'newest first'}${langgarSelectedMonth ? ' &middot; ' + esc(monthLabel(langgarSelectedMonth)) + ' only' : ''}${countActiveFilters('langgar') ? ' &middot; ' + countActiveFilters('langgar') + ' column filter(s) active' : ''} &middot; hover the Chronology cell to read the full chronology</div>
+      <div class="row-count">${rows.length} of ${DATA.langgar.length} records shown &middot; ${st && st.key ? 'sorted by ' + esc(LANGGAR_COLUMNS.find(c=>c.key===st.key).label) + (st.dir===-1?' (desc)':' (asc)') : 'newest first'}${countActiveFilters('langgar') ? ' &middot; ' + countActiveFilters('langgar') + ' column filter(s) active' : ''} &middot; hover the Chronology cell to read the full chronology</div>
     </div>
   `;
   wireSortHeaders();
