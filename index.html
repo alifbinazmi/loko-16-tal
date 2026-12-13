@@ -2185,25 +2185,18 @@ const KPI_CHART_MAP = {
   topSubsystem: 'chartSubsystem',
 };
 function wireKpiCards() {
-  document.querySelectorAll('.kpi[data-nav-view]').forEach(navCard => {
-    navCard.addEventListener('click', () => setView(navCard.dataset.navView));
-  });
-
-  document.querySelectorAll('.kpi[data-kpi]').forEach(card => {
+  // Clicking a card jumps to its chart below (and briefly highlights it); a card
+  // with no Overview chart opens its tab instead. "View records" drills into the data.
+  document.querySelectorAll('.kpi[data-kpi], .kpi[data-nav-view]').forEach(card => {
     const chartId = KPI_CHART_MAP[card.dataset.kpi];
-    if (!chartId) return;
-    card.addEventListener('mouseenter', () => {
-      const canvas = document.getElementById(chartId);
+    card.addEventListener('click', () => {
+      const canvas = chartId && document.getElementById(chartId);
       const panel = canvas && canvas.closest('.chart-panel');
-      if (panel) {
-        panel.classList.add('kpi-hover');
-        panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    });
-    card.addEventListener('mouseleave', () => {
-      const canvas = document.getElementById(chartId);
-      const panel = canvas && canvas.closest('.chart-panel');
-      if (panel) panel.classList.remove('kpi-hover');
+      if (!panel) { if (card.dataset.navView) setView(card.dataset.navView); return; }
+      panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      panel.classList.add('kpi-hover');
+      clearTimeout(panel._kpiHighlightTimer);
+      panel._kpiHighlightTimer = setTimeout(() => panel.classList.remove('kpi-hover'), 1500);
     });
   });
 
