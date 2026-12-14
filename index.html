@@ -2053,6 +2053,7 @@ function monthKey(s) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 }
 function monthLabel(key) {
+  if (!key) return '\u2014';
   const [y, m] = key.split('-');
   return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
 }
@@ -2585,7 +2586,7 @@ function computePeTypeTotals(rows = DATA.peUsw) {
 }
 function topEntry(totals) {
   const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
-  return sorted.length ? { key: sorted[0][0], count: sorted[0][1] } : null;
+  return sorted.length && sorted[0][1] > 0 ? { key: sorted[0][0], count: sorted[0][1] } : null;
 }
 function topSubsystemForMonth(mKey) {
   const rows = (!mKey || mKey === 'all')
@@ -2787,7 +2788,7 @@ function buildOrderedKpiCards() {
 
   const availMonths = availabilityTrackedMonths().filter(m => m.startsWith(appYear));
   const latestAvailMonth = availMonths[availMonths.length - 1];
-  const availV = kpiMetricValue('availability', computeDailyAvailabilityAverage(latestAvailMonth));
+  const availV = kpiMetricValue('availability', latestAvailMonth ? computeDailyAvailabilityAverage(latestAvailMonth) : '\u2014');
   const availShownMonth = availV.key && availV.key !== 'ALL' ? availV.key : latestAvailMonth;
   const availTarget = availabilityTargetForMonth(availShownMonth);
   const availPass = availV.count >= availTarget;
@@ -2816,7 +2817,7 @@ function buildOrderedKpiCards() {
       <div class="kpi" style="--accent:${availPass ? 'var(--green)' : 'var(--red)'};" data-kpi="availability" data-nav-view="availability">
         <div class="kpi-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>Fleet Availability</span>${kpiMonthSelectHtml('availability')}</div>
         <div class="kpi-value">${kpiNumHtml(availV.count)}<small>/ ${availTarget} target</small></div>
-        <div class="kpi-foot">${kpiFootHtml('availability', monthLabel(availShownMonth) + ' &middot; avg locos/day &middot; ' + (availPass ? 'On target' : 'Below target'), availV)}</div>
+        <div class="kpi-foot">${kpiFootHtml('availability', availShownMonth ? monthLabel(availShownMonth) + ' &middot; avg locos/day &middot; ' + (availPass ? 'On target' : 'Below target') : 'No data yet for ' + appYear, availV)}</div>
         <div class="kpi-corner">${ICONS.gauge}</div>
       </div>`,
     reliability: `
@@ -3239,8 +3240,9 @@ function drawComboChart(canvasId, labels, barValues, barColor, lineSeries, opts 
   const padL = 34, padR = 34, padT = 10, padB = 26;
   const chartW = w - padL - padR, chartH = h - padT - padB;
 
+  const steps = opts.ySteps || 4;
   const barActualMax = Math.max(...barValues, 0);
-  const barMax = opts.yMax != null ? opts.yMax : niceMax(Math.max(barActualMax, 1));
+  const barMax = opts.yMax != null ? opts.yMax : barActualMax > 0 ? niceMax(Math.max(barActualMax, 1)) : steps;
   const fracBar = v => Math.max(0, Math.min(1, v / barMax));
 
   const allLineVals = lineSeries.flatMap(s => s.values);
@@ -3253,7 +3255,6 @@ function drawComboChart(canvasId, labels, barValues, barColor, lineSeries, opts 
   }
   const fracLine = v => Math.max(0, Math.min(1, v / lineMax));
 
-  const steps = opts.ySteps || 4;
   ctx.font = '10px -apple-system,Segoe UI,sans-serif';
   for (let i = 0; i <= steps; i++) {
     const y = padT + chartH - (chartH * i / steps);
@@ -3334,7 +3335,7 @@ function drawComboChartAnimated(canvasId, labels, barValues, barColor, lineSerie
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const barActualMax = Math.max(...barValues, 0);
-  const yMax = opts.yMax != null ? opts.yMax : niceMax(Math.max(barActualMax, 1));
+  const yMax = opts.yMax != null ? opts.yMax : barActualMax > 0 ? niceMax(Math.max(barActualMax, 1)) : (opts.ySteps || 4);
   const barPeakFrac = Math.max(Math.min(1, barActualMax / yMax), 0.0001);
   const allLineVals = lineSeries.flatMap(s => s.values);
   const yMax2 = opts.yMax2 != null ? opts.yMax2 : niceMax(Math.max(...allLineVals, 1) / barPeakFrac);
@@ -4389,7 +4390,7 @@ function openUswDrawer(viewKey, idx) {
   const sourceArr = viewKey === 'peUsw' ? DATA.peUsw : DATA.failures;
   const f = sourceArr[idx];
   if (!f) { closeUswDrawer(); return; }
-  uswDrawerState = { viewKey, idx };
+  uswDrawerState = { viewKey, idx, rid: f.rid };
   const st = uswStatus(f);
   const sec = (label, val, raw) => uswBlank(val) ? '' : `<div><div class="usw-sec-lbl">${label}</div><div class="usw-sec-val">${raw ? val : esc(val)}</div></div>`;
   const kmMap = viewKey === 'failures' ? kmSincePreviousFailureMap() : viewKey === 'peUsw' ? kmSincePreviousFailureMap(DATA.peUsw) : null;
@@ -4638,7 +4639,10 @@ function renderFailures(viewKey = 'failures') {
   });
   if (uswDrawerState) {
     const sameGroup = uswDrawerState.viewKey === viewKey || (viewKey !== 'peUsw' && uswDrawerState.viewKey !== 'peUsw');
-    if (sameGroup) openUswDrawer(uswDrawerState.viewKey, uswDrawerState.idx); else closeUswDrawer();
+    const ds = uswDrawerState;
+    const arr = ds.viewKey === 'peUsw' ? DATA.peUsw : DATA.failures;
+    const idx = ds.rid != null ? arr.findIndex(r => r.rid === ds.rid) : ds.idx;
+    if (sameGroup && idx >= 0) openUswDrawer(ds.viewKey, idx); else closeUswDrawer();
   }
   const depotMonthSelectEl = document.getElementById('failuresDepotMonthSelect');
   if (depotMonthSelectEl) depotMonthSelectEl.addEventListener('change', e => {
@@ -5881,14 +5885,17 @@ function shiftMonth(yyyyMm, delta) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 function monthLabelLong(yyyyMm) {
+  if (!yyyyMm) return '\u2014';
   const [y, m] = yyyyMm.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 }
 function monthLabelShort(yyyyMm) {
+  if (!yyyyMm) return '\u2014';
   const [y, m] = yyyyMm.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
 }
 function daysInMonthCount(yyyyMm) {
+  if (!yyyyMm) return 0;
   const [y, m] = yyyyMm.split('-').map(Number);
   return new Date(y, m, 0).getDate();
 }
