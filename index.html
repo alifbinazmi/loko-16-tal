@@ -1888,6 +1888,7 @@ async function loadData() {
     console.error('loadData failed, using seed', e);
     keys.forEach(k => { DATA[k] = getSeed()[k] || {}; });
   }
+  keys.forEach(k => markSeen(k, DATA[k])); // baseline before the clean-ups below, so they save as real changes
   if (!isViewer()) {
     if (purgeStaleInactiveDailyStatus()) await saveKey('dailyStatus');
     if (backfillNewAssetInactiveRanges()) {
@@ -1914,8 +1915,13 @@ function handleRealtimeChange(payload) {
     const key = payload && payload.new && payload.new.key;
     const rawValue = payload && payload.new && payload.new.value;
     if (!key || !DATA_KEYS.includes(key) || typeof rawValue !== 'string') return;
+    if (_ownerGuard[key] && _ownerGuard[key].size) setTimeout(() => checkOwnerGuard(key), 1500);
+    if (_pendingSaves[key]) { _realtimeDeferred[key] = true; return; } // don't drop this browser's unsaved change; re-pulled after the save
     if (rawValue === JSON.stringify(DATA[key])) return;
     DATA[key] = JSON.parse(rawValue);
+    _seenPending[key] = rawValue; // becomes "seen" once a render shows it
+    if (key === 'peHistory' || key === 'assetFlags') recomputePeSchedule();
+    invalidateAvailabilityCache();
     renderSidebarStats();
     const content = document.getElementById('content');
     if (content && content.contains(document.activeElement)) {
@@ -2046,24 +2052,309 @@ function updateSaveIndicator() {
   if (tbDot) tbDot.className = 'tb-dot' + (saving ? ' saving' : (lastSaveHadError ? ' error' : ''));
   if (tbLabel) tbLabel.textContent = saving ? 'SAVING\u2026' : (lastSaveHadError ? 'SAVE FAILED' : 'SYNCED');
 }
-async function saveKey(key) {
+/* ---------- save priority & merge-on-save ----------
+   Each DATA key lives in one dashboard_store row as a whole JSON blob. A plain
+   upsert of this browser's copy would erase anything other people saved since
+   this browser last loaded it, so every save is a merge instead: re-fetch the
+   server copy, work out which entries THIS browser changed (local vs what this
+   screen has actually shown, _seen), and apply only those onto the server copy.
+   Priority user rule: once 305836 has saved an entry, nobody whose screen has
+   not yet shown that value can overwrite it; once it is on their screen they may
+   change it deliberately. Same-moment overwrites of 305836's fresh saves are
+   put back by a short guard in 305836's own browser. */
+const PRIORITY_USERS = ['305836'];
+const OWNER_WRITES_KEY = 'ownerWrites';
+function currentUsername() { try { return (localStorage.getItem('loko_user') || '').trim(); } catch (e) { return ''; } }
+function isPriorityUser() { return PRIORITY_USERS.includes(currentUsername()); }
+const _seen = {};         // key -> deep copy of what this screen has shown
+const _seenPending = {};  // key -> raw JSON to adopt into _seen at the next render
+const _fetchBase = {};    // key -> server copy last pulled by fetchFreshKey (not yet shown)
+const _pendingSaves = {}; // key -> saves queued/in flight in this browser
+const _realtimeDeferred = {};
+const _saveQueues = {};
+const _ownerGuard = {};   // key -> Map(entryId -> { json, val, until })
+const _deletedHere = new Set(); // 'key|entryId' removed by a save from this browser
+function deepCopy(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
+function markSeen(key, value) { _seen[key] = deepCopy(value); delete _seenPending[key]; }
+function flushSeenPending() {
+  Object.keys(_seenPending).forEach(k => {
+    try { _seen[k] = JSON.parse(_seenPending[k]); } catch (e) { /* keep the old baseline */ }
+    delete _seenPending[k];
+  });
+}
+function entryIdFor(key, rec) {
+  const idField = RECORD_ID_FIELD[key];
+  return idField && rec && rec[idField] != null ? 'id:' + rec[idField] : 'c:' + JSON.stringify(rec);
+}
+function entryMap(key, value) {
+  const m = new Map();
+  if (Array.isArray(value)) value.forEach(rec => m.set(entryIdFor(key, rec), rec));
+  else if (value && typeof value === 'object') Object.keys(value).forEach(k => m.set(k, value[k]));
+  return m;
+}
+const _jsonOf = (m, id) => (m && m.has(id) ? JSON.stringify(m.get(id)) : null);
+function ownerHash(json) { return json == null ? 'null' : hashStringToInt(json) + ':' + json.length; }
+async function fetchOwnerWrites() {
+  try {
+    const { data, error } = await _db.from('dashboard_store').select('value').eq('key', OWNER_WRITES_KEY).maybeSingle();
+    if (error) throw error;
+    return (data && data.value) ? (JSON.parse(data.value) || {}) : {};
+  } catch (e) {
+    console.error('fetch ownerWrites failed', e);
+    return null;
+  }
+}
+function isOwnerValue(ownerWrites, key, id, serverJson) {
+  const r = ownerWrites && ownerWrites[key + '|' + id];
+  return !!r && r.h === ownerHash(serverJson);
+}
+function recordOwnerWrites(key, written) {
+  return queueSave(OWNER_WRITES_KEY, async () => {
+    const ow = await fetchOwnerWrites();
+    if (!ow) return;
+    const now = Date.now(), cutoff = now - 30 * 864e5;
+    Object.keys(ow).forEach(k => { if (!ow[k] || !(ow[k].t >= cutoff)) delete ow[k]; });
+    written.forEach((json, id) => { ow[key + '|' + id] = { h: ownerHash(json), t: now }; });
+    const { error } = await _db.from('dashboard_store').upsert({ key: OWNER_WRITES_KEY, value: JSON.stringify(ow) });
+    if (error) console.error('ownerWrites save failed', error);
+  });
+}
+function queueSave(key, fn) {
+  const run = (_saveQueues[key] || Promise.resolve()).then(fn, fn);
+  _saveQueues[key] = run.catch(() => {});
+  return run;
+}
+function describeEntry(key, id) {
+  if (key === 'dailyStatus' || key === 'dsLabelOverrides' || key === 'leJobNotes') {
+    const [asset, date] = String(id).split('|');
+    if (date) return `asset ${asset} on ${dsShortDate(date)}`;
+  }
+  if (String(id).startsWith('id:')) {
+    const label = { failures: 'report', peUsw: 'PE USW report', incidents: 'incident', langgar: 'accident', peHistory: 'PE record' }[key] || 'record';
+    return `a ${label}`;
+  }
+  return /^\d+$/.test(String(id)) ? `asset ${id}` : 'an entry';
+}
+function refreshAfterSaveConflict() {
+  const content = document.getElementById('content');
+  if (content && content.contains(document.activeElement)) pendingRealtimeRefresh = true;
+  else setTimeout(() => renderContentPreservingScroll(), 30);
+}
+/* Builds what goes to the server: the server copy plus only the entries this
+   browser changed. Returns { merged, written: Map(id -> json), blocked: [id] }. */
+async function mergeForSave(key, local, server, force) {
+  const base = _seen[key];
+  const isArr = Array.isArray(server);
+  const L = entryMap(key, local), B = entryMap(key, base), S = entryMap(key, server);
+  const F = _fetchBase[key] !== undefined ? entryMap(key, _fetchBase[key]) : null;
+  const apply = new Map(), conflicts = [], newIdClashes = [];
+  new Set([...L.keys(), ...B.keys()]).forEach(id => {
+    const lj = _jsonOf(L, id), bj = _jsonOf(B, id), sj = _jsonOf(S, id);
+    const forced = !!(force && force.has(id));
+    if (!forced) {
+      if (lj === bj) return;                  // not changed in this browser
+      if (F && lj === _jsonOf(F, id)) return;  // came from a fresh pull, not an edit here
+    }
+    if (lj === sj) return;                    // server already has it
+    if (isArr && !forced && bj === null && lj !== null && sj !== null && !(F && F.has(id))) {
+      newIdClashes.push(id);                  // two people added a record with the same new id
+      return;
+    }
+    if (!forced && sj !== bj && !isPriorityUser()) conflicts.push({ id, sj });
+    else apply.set(id, lj);
+  });
+  const blocked = [];
+  if (conflicts.length) {
+    const ow = await fetchOwnerWrites();
+    conflicts.forEach(c => {
+      if (isOwnerValue(ow, key, c.id, c.sj)) blocked.push(c.id);
+      else apply.set(c.id, _jsonOf(L, c.id));
+    });
+  }
+  const written = new Map(apply);
+  let merged;
+  if (isArr) {
+    const idField = RECORD_ID_FIELD[key];
+    merged = [];
+    const handled = new Set();
+    server.forEach(rec => {
+      const id = entryIdFor(key, rec);
+      if (apply.has(id)) { handled.add(id); if (apply.get(id) !== null) merged.push(L.get(id)); }
+      else merged.push(L.has(id) && _jsonOf(L, id) === JSON.stringify(rec) ? L.get(id) : rec);
+    });
+    apply.forEach((json, id) => { if (!handled.has(id) && json !== null) merged.push(L.get(id)); });
+    newIdClashes.forEach(id => {
+      const rec = L.get(id);
+      rec[idField] = nextId(merged, idField);
+      merged.push(rec);
+      written.set(entryIdFor(key, rec), JSON.stringify(rec));
+    });
+  } else {
+    merged = Object.assign({}, server);
+    Object.keys(merged).forEach(k => { if (L.has(k) && _jsonOf(L, k) === JSON.stringify(merged[k])) merged[k] = L.get(k); });
+    apply.forEach((json, id) => { if (json === null) delete merged[id]; else merged[id] = L.get(id); });
+  }
+  const newIds = isArr ? [...written.keys()].filter(id => String(id).startsWith('id:') && written.get(id) !== null && !B.has(id)) : [];
+  return { merged, written, blocked, newIds };
+}
+async function saveKey(key, opts = {}) {
+  _pendingSaves[key] = (_pendingSaves[key] || 0) + 1;
   pendingSaveCount++;
   updateSaveIndicator();
-  let ok = true;
   try {
-    const { error } = await _db.from('dashboard_store').upsert({ key, value: JSON.stringify(DATA[key]) });
-    if (error) throw error;
-    lastSaveHadError = false;
-  } catch(e) {
-    console.error('storage save failed', e);
-    toast('Save failed — check your connection and try again', true);
-    ok = false;
-    lastSaveHadError = true;
+    return await queueSave(key, () => saveKeyNow(key, opts));
   } finally {
+    _pendingSaves[key] = Math.max(0, _pendingSaves[key] - 1);
     pendingSaveCount = Math.max(0, pendingSaveCount - 1);
     updateSaveIndicator();
+    if (!_pendingSaves[key] && _realtimeDeferred[key]) {
+      delete _realtimeDeferred[key];
+      fetchFreshKey(key).then(v => { if (v != null) handleRealtimeChange({ new: { key, value: JSON.stringify(v) } }, true); });
+    }
   }
-  return ok;
+}
+async function saveKeyNow(key, opts) {
+  try {
+    const { data, error } = await _db.from('dashboard_store').select('value').eq('key', key).maybeSingle();
+    if (error) throw error;
+    const serverRaw = data && data.value;
+    let server = null;
+    try { server = serverRaw ? JSON.parse(serverRaw) : null; } catch (e) { server = null; }
+    const local = DATA[key];
+    let merged, written = new Map(), blocked = [], newIds = [];
+    if (server == null || Array.isArray(server) !== Array.isArray(local) || _seen[key] === undefined) {
+      merged = local; // no usable server copy / no baseline: write as-is (first save of this key)
+    } else {
+      ({ merged, written, blocked, newIds } = await mergeForSave(key, local, server, opts.force));
+    }
+    const mergedRaw = JSON.stringify(merged);
+    if (mergedRaw !== serverRaw) {
+      const { error: upErr } = await _db.from('dashboard_store').upsert({ key, value: mergedRaw });
+      if (upErr) throw upErr;
+    }
+    DATA[key] = merged;
+    // This screen has now "seen" its own writes; everyone else's merged-in entries
+    // count as seen only once a render actually shows them.
+    const seen = _seen[key] !== undefined ? deepCopy(_seen[key]) : (Array.isArray(merged) ? [] : {});
+    if (Array.isArray(seen)) {
+      const M = entryMap(key, merged);
+      const kept = seen.filter(rec => !written.has(entryIdFor(key, rec)));
+      written.forEach((json, id) => { if (json !== null && M.has(id)) kept.push(deepCopy(M.get(id))); });
+      _seen[key] = kept;
+    } else {
+      written.forEach((json, id) => { if (json === null) delete seen[id]; else seen[id] = JSON.parse(json); });
+      _seen[key] = seen;
+    }
+    _seenPending[key] = mergedRaw;
+    written.forEach((json, id) => { if (json === null) _deletedHere.add(key + '|' + id); else _deletedHere.delete(key + '|' + id); });
+    delete _fetchBase[key];
+    lastSaveHadError = false;
+    if (isPriorityUser() && written.size) {
+      recordOwnerWrites(key, written);
+      guardOwnerEntries(key, written, newIds);
+    }
+    if (newIds.length) {
+      const M = entryMap(key, merged);
+      const added = newIds.map(id => [id, deepCopy(M.get(id))]).filter(([, rec]) => rec);
+      setTimeout(() => verifyNewRecords(key, added), 700);
+    }
+    if (blocked.length) {
+      const what = blocked.length === 1 ? describeEntry(key, blocked[0]) : `${blocked.length} entries`;
+      toast(`Kept ${PRIORITY_USERS[0]}'s saved entry for ${what} — your screen was out of date. Refreshed; re-enter only if still needed.`, true);
+      refreshAfterSaveConflict();
+    }
+    return true;
+  } catch (e) {
+    console.error('storage save failed', e);
+    toast('Save failed — check your connection and try again', true);
+    lastSaveHadError = true;
+    return false;
+  }
+}
+/* A record added at the same moment as someone else's save can be lost (both
+   uploads started from the same server copy), or two people can pick the same
+   new id. Shortly after adding, check it is really there; if not, add it again
+   (with a fresh id if another record now has that id). */
+async function verifyNewRecords(key, added) {
+  let server = null;
+  try {
+    const { data, error } = await _db.from('dashboard_store').select('value').eq('key', key).maybeSingle();
+    if (error) throw error;
+    server = data && data.value ? JSON.parse(data.value) : null;
+  } catch (e) { console.error('verify new records failed', e); }
+  if (!Array.isArray(server) || !Array.isArray(DATA[key])) return;
+  const idField = RECORD_ID_FIELD[key];
+  const S = entryMap(key, server);
+  const force = new Set();
+  added.forEach(([id, copy]) => {
+    const copyJson = JSON.stringify(copy);
+    const sj = _jsonOf(S, id);
+    if (sj === copyJson) return; // safely saved
+    if (_deletedHere.has(key + '|' + id)) return; // deleted in this browser on purpose since
+    let rec = DATA[key].find(r => entryIdFor(key, r) === id);
+    if (rec && JSON.stringify(rec) !== copyJson) {
+      if (sj === JSON.stringify(rec) && !_deletedHere.has(key + '|' + id)) rec = null; // that's someone else's record now holding our id
+      else return; // edited here since: that later save covers it
+    }
+    if (!rec) { rec = deepCopy(copy); DATA[key].push(rec); } // a live update from the other save replaced our copy
+    if (sj !== null) rec[idField] = nextId(server.concat(DATA[key]), idField); // id taken by another new record
+    force.add(entryIdFor(key, rec));
+  });
+  if (!force.size) return;
+  const ok = await saveKey(key, { force });
+  if (ok) refreshAfterSaveConflict();
+}
+/* Priority user only: for 15s after a save, if another save replaced one of the
+   entries just written (and it was not this user's own later save from another
+   tab), put the priority value back. */
+function guardOwnerEntries(key, written, newIds) {
+  const g = _ownerGuard[key] || (_ownerGuard[key] = new Map());
+  const until = Date.now() + 15000;
+  const L = entryMap(key, DATA[key]);
+  written.forEach((json, id) => {
+    if (String(id).startsWith('c:') || (newIds && newIds.includes(id))) return; // new records: see verifyNewRecords
+    g.set(id, { json, val: json === null ? undefined : deepCopy(L.get(id)), until });
+  });
+  setTimeout(() => checkOwnerGuard(key), 3000);
+}
+async function checkOwnerGuard(key) {
+  const g = _ownerGuard[key];
+  if (!g || !g.size || !isPriorityUser()) return;
+  const now = Date.now();
+  g.forEach((rec, id) => { if (rec.until < now) g.delete(id); });
+  if (!g.size) return;
+  let server = null;
+  try {
+    const { data, error } = await _db.from('dashboard_store').select('value').eq('key', key).maybeSingle();
+    if (error) throw error;
+    server = data && data.value ? JSON.parse(data.value) : null;
+  } catch (e) { console.error('guard check failed', e); }
+  if (server == null) return;
+  const S = entryMap(key, server);
+  const changed = [];
+  g.forEach((rec, id) => { if (_jsonOf(S, id) !== rec.json) changed.push(id); });
+  if (!changed.length) return;
+  const ow = await fetchOwnerWrites();
+  const force = new Set();
+  changed.forEach(id => {
+    if (isOwnerValue(ow, key, id, _jsonOf(S, id))) g.delete(id); // this user's own newer save (other tab)
+    else force.add(id);
+  });
+  if (!force.size) return;
+  const local = DATA[key];
+  force.forEach(id => {
+    const rec = g.get(id);
+    if (Array.isArray(local)) {
+      const idx = local.findIndex(r => entryIdFor(key, r) === id);
+      if (rec.json === null) { if (idx > -1) local.splice(idx, 1); }
+      else if (idx > -1) local[idx] = deepCopy(rec.val);
+      else local.push(deepCopy(rec.val));
+    } else if (local) {
+      if (rec.json === null) delete local[id]; else local[id] = deepCopy(rec.val);
+    }
+  });
+  const ok = await saveKey(key, { force });
+  if (ok) { invalidateAvailabilityCache(); refreshAfterSaveConflict(); }
 }
 async function saveAllNow() {
   const btn = document.getElementById('saveNowBtn');
@@ -2086,7 +2377,10 @@ async function fetchFreshKey(key) {
   try {
     const { data, error } = await _db.from('dashboard_store').select('value').eq('key', key).maybeSingle();
     if (error) throw error;
-    if (data && data.value) return JSON.parse(data.value);
+    if (data && data.value) {
+      if (DATA_KEYS.includes(key)) _fetchBase[key] = JSON.parse(data.value); // separate copy: what the server had, not yet shown on screen
+      return JSON.parse(data.value);
+    }
   } catch (e) {
     console.error('fetch latest ' + key + ' failed, using local copy', e);
   }
@@ -2098,9 +2392,7 @@ async function fetchFreshKey(key) {
    the same map around the same time would have the second save erase the
    first person's change. */
 async function saveMapKeyChange(key, applyFn) {
-  const fresh = await fetchFreshKey(key);
-  if (fresh) DATA[key] = fresh;
-  applyFn(DATA[key]);
+  applyFn(DATA[key]); // saveKey merges just this change onto the latest server copy
   return await saveKey(key);
 }
 
@@ -8820,6 +9112,7 @@ function staggerContentIn() {
   });
 }
 function renderContent(animate) {
+  flushSeenPending();
   if (currentView === 'dashboard') renderDashboard();
   else if (currentView === 'subsystem') renderSubsystem();
   else if (currentView === 'failures') renderFailures();
@@ -9552,6 +9845,7 @@ async function startApp() {
   const initAccentEl = document.getElementById('topbarTitleAccent');
   if (initAccentEl) initAccentEl.style.background = `linear-gradient(90deg, ${initColors[0]}, ${initColors[1]})`;
   renderContent(true);
+  if (!isViewer() && !currentUsername()) toast('Log out and log in once to turn on save priority for your account');
   document.getElementById('content').addEventListener('blur', () => {
     if (pendingRealtimeRefresh) { pendingRealtimeRefresh = false; renderContentPreservingScroll(); }
   }, true);
@@ -9582,6 +9876,7 @@ function performLogout() {
   localStorage.removeItem('loko_authed');
   localStorage.removeItem('loko_last_activity');
   localStorage.removeItem('loko_role');
+  localStorage.removeItem('loko_user');
   location.reload();
 }
 function isSessionExpired() {
@@ -9612,6 +9907,7 @@ async function handleLoginSubmit(e) {
   localStorage.setItem('loko_authed', '1');
   localStorage.setItem('loko_last_activity', String(Date.now()));
   localStorage.setItem('loko_role', data.role || 'admin');
+  localStorage.setItem('loko_user', username);
   applyRoleState();
   hideLoginScreen();
   startApp();
@@ -9655,6 +9951,7 @@ async function handleLoginSubmit(e) {
     localStorage.removeItem('loko_authed');
     localStorage.removeItem('loko_last_activity');
     localStorage.removeItem('loko_role');
+  localStorage.removeItem('loko_user');
     showLoginScreen();
   }
 })();
