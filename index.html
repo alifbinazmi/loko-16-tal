@@ -6854,7 +6854,10 @@ async function saveDailyCellValue(inp) {
   if (![1, 3].includes(maintenancePriority(val)) && DATA.dsMaintenanceNotes[asset]) {
     await saveMapKeyChange('dsMaintenanceNotes', map => { delete map[asset]; });
   }
-  if (classifyDailyValue(val) !== 'maintenance') {
+  // ETR stays while the loco is still down on the report day (latest status day) — editing an
+  // older/future day or clearing a cell must not wipe it; only a release on the report day does.
+  const etrReportDate = latestAvailabilityInfo().date || todayDateStr();
+  if (classifyDailyValue(effectiveStatusForReport(asset, etrReportDate).value) !== 'maintenance') {
     if (DATA.etrNotes[asset]) await saveMapKeyChange('etrNotes', map => { delete map[asset]; });
     if (DATA.etrDepoh[asset]) await saveMapKeyChange('etrDepoh', map => { delete map[asset]; });
     if (DATA.etrRepairStatus[asset]) await saveMapKeyChange('etrRepairStatus', map => { delete map[asset]; });
@@ -9973,10 +9976,10 @@ function openFleetStatusReportModal() {
       downAssets.map(r => `
         <div class="etr-grid etr-row">
           <span class="etr-asset">${esc(r.asset)}</span>
-          <input type="text" class="etr-input" data-field="depoh" data-asset="${esc(r.asset)}" placeholder="Depoh" value="${esc(DATA.etrDepoh[r.asset] || '')}" aria-label="${esc(r.asset)} depoh">
-          <input type="text" class="etr-input" data-field="status" data-asset="${esc(r.asset)}" placeholder="Repair status" value="${esc(DATA.etrRepairStatus[r.asset] || r.reason || '')}" aria-label="${esc(r.asset)} repair status">
-          <input type="text" class="etr-input" data-field="etr" data-asset="${esc(r.asset)}" placeholder="ETR date(s)" value="${esc(DATA.etrNotes[r.asset] || '')}" aria-label="${esc(r.asset)} ETR">
-          <input type="text" class="etr-input" data-field="percent" data-asset="${esc(r.asset)}" placeholder="%" value="${esc(DATA.etrPercent[r.asset] || '')}" aria-label="${esc(r.asset)} percent">
+          <input type="text" class="etr-input" data-field="depoh" data-asset="${esc(r.asset)}" data-orig="${esc(DATA.etrDepoh[r.asset] || '')}" placeholder="Depoh" value="${esc(DATA.etrDepoh[r.asset] || '')}" aria-label="${esc(r.asset)} depoh">
+          <input type="text" class="etr-input" data-field="status" data-asset="${esc(r.asset)}" data-orig="${esc(DATA.etrRepairStatus[r.asset] || r.reason || '')}" placeholder="Repair status" value="${esc(DATA.etrRepairStatus[r.asset] || r.reason || '')}" aria-label="${esc(r.asset)} repair status">
+          <input type="text" class="etr-input" data-field="etr" data-asset="${esc(r.asset)}" data-orig="${esc(DATA.etrNotes[r.asset] || '')}" placeholder="ETR date(s)" value="${esc(DATA.etrNotes[r.asset] || '')}" aria-label="${esc(r.asset)} ETR">
+          <input type="text" class="etr-input" data-field="percent" data-asset="${esc(r.asset)}" data-orig="${esc(DATA.etrPercent[r.asset] || '')}" placeholder="%" value="${esc(DATA.etrPercent[r.asset] || '')}" aria-label="${esc(r.asset)} percent">
         </div>`).join('')
     : `<div class="dim">No assets currently under maintenance.</div>`;
   modal.innerHTML = `
@@ -10004,29 +10007,45 @@ function openFleetStatusReportModal() {
   document.getElementById('modalBackdrop').scrollTop = 0;
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
-  document.getElementById('fleetStatusReportSaveBtn').addEventListener('click', async () => {
-    const byField = { depoh: [], status: [], etr: [], percent: [] };
-    document.querySelectorAll('#fleetStatusEtrRows .etr-input').forEach(inp => {
-      let val = inp.value.trim();
-      if (inp.dataset.field === 'percent') val = val.replace(/%+$/, '').trim();
-      byField[inp.dataset.field].push({ asset: inp.dataset.asset, val });
+  const reportTa = document.getElementById('fleetStatusReportText');
+  let reportTextEdited = false; // hand-edits to the text box are kept — it is only regenerated while untouched
+  reportTa.addEventListener('input', () => { reportTextEdited = true; });
+  const refreshReportText = () => { if (!reportTextEdited) reportTa.value = generateFleetStatusReport(); };
+  const etrInputs = () => [...document.querySelectorAll('#fleetStatusEtrRows .etr-input')];
+  const etrClean = inp => { let v = inp.value.trim(); if (inp.dataset.field === 'percent') v = v.replace(/%+$/, '').trim(); return v; };
+  const ETR_KEY = { depoh: 'etrDepoh', status: 'etrRepairStatus', etr: 'etrNotes', percent: 'etrPercent' };
+  // Saves only boxes changed since the pop-up opened, so a stale pop-up never puts back old
+  // values over someone else's newer entry. DATA is updated synchronously (before the upload).
+  const saveEtrInputs = (inputs) => {
+    const changed = inputs.filter(inp => etrClean(inp) !== (inp.dataset.orig || '').trim());
+    if (!changed.length) return null;
+    const byKey = {};
+    changed.forEach(inp => {
+      const k = ETR_KEY[inp.dataset.field];
+      (byKey[k] = byKey[k] || []).push({ inp, asset: inp.dataset.asset, val: etrClean(inp), prev: inp.dataset.orig || '' });
+      inp.dataset.orig = etrClean(inp); // marked saved now so a quick Save/Copy right after doesn't send it twice
     });
-    const apply = (map, list) => list.forEach(({ asset, val }) => { if (val) map[asset] = val; else delete map[asset]; });
-    const results = await Promise.all([
-      saveMapKeyChange('etrDepoh', map => apply(map, byField.depoh)),
-      saveMapKeyChange('etrRepairStatus', map => apply(map, byField.status)),
-      saveMapKeyChange('etrNotes', map => apply(map, byField.etr)),
-      saveMapKeyChange('etrPercent', map => apply(map, byField.percent)),
-    ]);
-    if (results.every(Boolean)) {
-      toast('Saved');
-      document.getElementById('fleetStatusReportText').value = generateFleetStatusReport();
-    } else {
-      toast('Save failed — check your connection and try again', true);
-    }
+    const p = Promise.all(Object.entries(byKey).map(([key, list]) =>
+      saveMapKeyChange(key, map => list.forEach(({ asset, val }) => { if (val) map[asset] = val; else delete map[asset]; }))
+        .then(ok => { if (!ok) list.forEach(({ inp, prev }) => { inp.dataset.orig = prev; }); return ok; })));
+    refreshReportText();
+    return p.then(results => results.every(Boolean));
+  };
+  const reportSaveResult = async (p, quietWhenNothing) => {
+    if (!p) { if (!quietWhenNothing) toast('Saved'); return; }
+    const ok = await p;
+    if (ok) { toast('Saved'); refreshReportText(); }
+    else toast('Save failed — check your connection and try again', true);
+  };
+  etrInputs().forEach(inp => inp.addEventListener('change', () => reportSaveResult(saveEtrInputs([inp]), true)));
+  document.getElementById('fleetStatusReportSaveBtn').addEventListener('click', () => {
+    reportTextEdited = false; // Save rebuilds the text from the saved ETR, as before
+    reportSaveResult(saveEtrInputs(etrInputs()), false);
   });
   document.getElementById('fleetStatusReportCopyBtn').addEventListener('click', async () => {
-    const text = document.getElementById('fleetStatusReportText').value;
+    const pending = saveEtrInputs(etrInputs()); // typed but not saved yet -> store it and include it in the text
+    const text = reportTa.value;
+    if (pending) reportSaveResult(pending, true);
     try {
       await navigator.clipboard.writeText(text);
       toast('Status report copied to clipboard');
