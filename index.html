@@ -931,6 +931,7 @@
   body.viewer-mode #saveNowBtn,
   body.viewer-mode #dsFillInactive,
   body.viewer-mode #dsCopyStatusReportBtn,
+  body.viewer-mode #dsInfographicBtn,
   body.viewer-mode #modalSaveBtn,
   body.viewer-mode #modalDeleteBtn,
   body.viewer-mode #modalSendCwbgBtn,
@@ -6540,6 +6541,8 @@ function wireDailyStatusNav() {
   if (fillInactive) fillInactive.addEventListener('click', openInactiveRangeModal);
   const copyStatusReportBtn = document.getElementById('dsCopyStatusReportBtn');
   if (copyStatusReportBtn) copyStatusReportBtn.addEventListener('click', openFleetStatusReportModal);
+  const infographicBtn = document.getElementById('dsInfographicBtn');
+  if (infographicBtn) infographicBtn.addEventListener('click', openStatusInfographicModal);
 }
 // Scoped to the status report only: look back for this asset's most recent explicit
 // (non-blank) Daily Status entry at or before dateStr, ignoring any blank days in between.
@@ -6572,11 +6575,12 @@ function markAssetForProject(assetText, title) {
   if (title === 'Pipe Protection') return `_${assetText}_`;
   return assetText;
 }
-function generateFleetStatusReport() {
+// Shared by the WhatsApp text report and the infographic image: latest status day, per-class
+// availability (inactive locos left out of the max) and one row per active loco.
+function fleetStatusReportData() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const now = new Date();
   const [ry, rm, rd] = reportDate.split('-').map(Number);
-  const dateLabel = `${rd}/${rm}/${String(ry).slice(-2)}`;
   const timeLabel = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
   const classOrder = ['19', '23', '24', '25'];
   const perClass = {};
@@ -6589,17 +6593,38 @@ function generateFleetStatusReport() {
     (bucket === 'inactive' ? perClass[prefix].inactive : perClass[prefix].active).push({ loco, bucket, status });
   });
   classOrder.forEach(p => { perClass[p].active.sort((a, b) => a.loco.asset - b.loco.asset); perClass[p].inactive.sort((a, b) => a.loco.asset - b.loco.asset); });
-
   const classStats = {};
   classOrder.forEach(p => {
     const list = perClass[p].active;
-    const available = list.filter(e => e.bucket && e.bucket !== 'maintenance').length;
-    classStats[p] = { available, max: list.length };
+    classStats[p] = { available: list.filter(e => e.bucket && e.bucket !== 'maintenance').length, max: list.length };
   });
-  const exclMax = ['23', '24', '25'].reduce((s, p) => s + classStats[p].max, 0);
-  const exclAvail = ['23', '24', '25'].reduce((s, p) => s + classStats[p].available, 0);
+  const exclMax = ['23', '24', '25'].reduce((sum, p) => sum + classStats[p].max, 0);
+  const exclAvail = ['23', '24', '25'].reduce((sum, p) => sum + classStats[p].available, 0);
   const pct = exclMax ? Math.floor((exclAvail / exclMax) * 10000) / 100 : 0;
-
+  const rows = {};
+  classOrder.forEach(p => {
+    rows[p] = perClass[p].active.map(({ loco, bucket, status }) => {
+      const asset = loco.asset;
+      const available = !!bucket && bucket !== 'maintenance';
+      const repairStatus = available ? '' : (DATA.etrRepairStatus[asset] || deploymentTaskLabel(asset, reportDate, status.value) || '');
+      const etr = available ? '' : (DATA.etrNotes[asset] || '');
+      const percent = available ? '' : (DATA.etrPercent[asset] || '');
+      return {
+        asset, available, bucket, status,
+        ft: assetTonnageFlag(DATA.assetFlags[asset]) !== 'notfit',
+        location: available ? 'Available' : (DATA.etrDepoh[asset] || status.value || '-'),
+        repairStatus, etr, percent,
+      };
+    });
+  });
+  return {
+    reportDate, timeLabel, classOrder, perClass, classStats, exclAvail, exclMax, pct, rows,
+    dateLabel: `${rd}/${rm}/${String(ry).slice(-2)}`,
+    dateLabelFull: `${String(rd).padStart(2, '0')}/${String(rm).padStart(2, '0')}/${ry}`,
+  };
+}
+function generateFleetStatusReport() {
+  const { reportDate, dateLabel, timeLabel, classOrder, perClass, classStats, exclAvail, exclMax, pct, rows } = fleetStatusReportData();
   const lines = [];
   lines.push(`LOCOMOTIVE 16 TAL STATUS:   ${dateLabel} (${timeLabel})`, '');
   lines.push(`%AVAILABILITY: ${pct.toFixed(2)}%.`, `TOTAL 16-TAL EXCLUDE 19 CLASS:  ${exclAvail}/${exclMax}`, '');
@@ -6608,15 +6633,16 @@ function generateFleetStatusReport() {
 
   classOrder.forEach(p => {
     lines.push('', '', `${p} CLASS`, '');
-    perClass[p].active.forEach(({ loco, bucket, status }, i) => {
+    perClass[p].active.forEach(({ loco }, i) => {
+      const row = rows[p][i];
       const rec = DATA.assetFlags[loco.asset];
-      const tag = assetTonnageFlag(rec) === 'notfit' ? '' : 'FT';
+      const tag = row.ft ? 'FT' : '';
       const nextOverhaulDate = nextOverhaulDue(rec && rec.nextOverhaul);
       const stillInOverhaulPeriod = nextOverhaulDate
         ? nextOverhaulDate >= new Date(todayDateStr() + 'T00:00:00')
         : !!(rec && rec.lastOverhaul);
       const checkbox = stillInOverhaulPeriod ? '☑️ ' : '';
-      const available = bucket && bucket !== 'maintenance';
+      const available = row.available;
       const assetMark = markAssetForProject(loco.asset, project16talCompletedStatusFor(loco.asset, loco.class));
       let line = `${i + 1}) ${checkbox}${assetMark}${tag ? ' (' + tag + ')' : ''} ${available ? '✅' : '❌'}`;
       if (!available) {
@@ -6625,11 +6651,8 @@ function generateFleetStatusReport() {
       }
       lines.push(line);
       if (!available) {
-        const repairStatus = DATA.etrRepairStatus[loco.asset] || deploymentTaskLabel(loco.asset, reportDate, status.value);
-        if (repairStatus) lines.push('-' + repairStatus);
-        const etr = DATA.etrNotes[loco.asset];
-        const percent = DATA.etrPercent[loco.asset];
-        if (etr || percent) lines.push(`ETR: ${etr || ''}${percent ? ' ' + percent + '%' : ''}`.trim());
+        if (row.repairStatus) lines.push('-' + row.repairStatus);
+        if (row.etr || row.percent) lines.push(`ETR: ${row.etr || ''}${row.percent ? ' ' + row.percent + '%' : ''}`.trim());
       }
       lines.push('');
     });
@@ -9008,6 +9031,7 @@ function renderDailyStatus() {
           <button class="btn btn-ghost" id="dsToday" style="font-size:11px;"><span class="ds-lbl-long">Jump to ${monthLabelLong(todayMonthKey())}</span><span class="ds-lbl-short">Today</span></button>
           <button class="btn btn-ghost" id="dsFillInactive" style="font-size:11px;"><span class="ds-lbl-long">Set Asset Inactive</span><span class="ds-lbl-short">Inactive</span></button>
           <button class="btn btn-ghost ds-wa-btn" id="dsCopyStatusReportBtn" title="Copy Availability Status (WhatsApp)" aria-label="Copy Availability Status (WhatsApp)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></button>
+          <button class="btn btn-ghost ds-wa-btn" id="dsInfographicBtn" title="Status infographic (image)" aria-label="Status infographic (image)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
         </div>
         <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
           <div class="usw-layout-toggle" role="group" aria-label="Layout"><button type="button" data-ds-layout="board" class="${layoutNow === 'board' ? 'active' : ''}">Board</button><button type="button" data-ds-layout="grid" class="${isGrid ? 'active' : ''}">Grid</button>${dsQuickAllowed() ? `<button type="button" data-ds-layout="quick" class="${isQuick ? 'active' : ''}">Quick</button>` : ''}</div>
@@ -9599,6 +9623,357 @@ async function markInactiveAssetActiveNow() {
   renderContent();
   toast(`Asset ${asset} marked active now`);
 }
+/* ============================================================
+   STATUS INFOGRAPHIC — the team's "LOCOMOTIVE 16 TAL STATUS REPORT" picture with the date,
+   availability and class tables redrawn from the latest Daily Status (same data as WhatsApp).
+   ============================================================ */
+const IG_BG_SRC = 'infographic-bg.jpg';
+const IG_W = 1536, IG_H = 1024;
+const IG_CLASS = {
+  '19': { c: '#D32F2F', c2: '#E53935', tint: '#FDEDED', tint2: '#FBE0E0' },
+  '23': { c: '#1259B0', c2: '#1E73D8', tint: '#EDF4FD', tint2: '#DDEAFA' },
+  '24': { c: '#2E7D32', c2: '#3D9A42', tint: '#EDF7EE', tint2: '#DDEFDF' },
+  '25': { c: '#E07B00', c2: '#F39200', tint: '#FFF5E8', tint2: '#FDE9CF' },
+};
+const igFont = (weight, px) => `${weight} ${px}px "IBM Plex Sans", Arial, sans-serif`;
+function igLoadImage(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+function igRound(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+function igText(ctx, text, x, y, font, color, align) {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+}
+function igFitFont(ctx, text, weight, px, maxW, minPx) { // shrink a single-line label until it fits
+  let size = px;
+  ctx.font = igFont(weight, size);
+  while (size > (minPx || 8) && ctx.measureText(text).width > maxW) { size -= 0.5; ctx.font = igFont(weight, size); }
+  return igFont(weight, size);
+}
+function igWrap(ctx, text, maxW) {
+  const out = [];
+  String(text || '').split('\n').forEach(para => {
+    let line = '';
+    para.split(/\s+/).filter(Boolean).forEach(word => {
+      while (ctx.measureText(word).width > maxW && word.length > 1) { // break a very long word
+        let k = word.length - 1;
+        while (k > 1 && ctx.measureText((line ? line + ' ' : '') + word.slice(0, k)).width > maxW) k--;
+        if (line && ctx.measureText(line + ' ' + word.slice(0, k)).width > maxW) { out.push(line); line = ''; continue; }
+        out.push((line ? line + ' ' : '') + word.slice(0, k));
+        line = '';
+        word = word.slice(k);
+      }
+      const test = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(test).width > maxW) { out.push(line); line = word; } else line = test;
+    });
+    if (line) out.push(line);
+  });
+  return out.length ? out : [''];
+}
+function igTrainIcon(ctx, cx, cy, s, color) { // simple front-view locomotive, s = height
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  const w = s * 0.86, x = cx - w / 2, y = cy - s / 2;
+  igRound(ctx, x, y + s * 0.08, w, s * 0.66, s * 0.14); ctx.fill();
+  ctx.fillRect(cx - s * 0.08, y - s * 0.02, s * 0.16, s * 0.12);
+  ctx.globalCompositeOperation = 'destination-out';
+  igRound(ctx, x + w * 0.14, y + s * 0.2, w * 0.72, s * 0.22, s * 0.05); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + w * 0.24, y + s * 0.58, s * 0.06, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + w * 0.76, y + s * 0.58, s * 0.06, 0, Math.PI * 2); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.lineWidth = Math.max(2, s * 0.07);
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + w * 0.22, y + s * 0.78); ctx.lineTo(x + w * 0.08, y + s * 0.98); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + w * 0.78, y + s * 0.78); ctx.lineTo(x + w * 0.92, y + s * 0.98); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - w * 0.02, y + s * 0.98); ctx.lineTo(x + w * 1.02, y + s * 0.98); ctx.stroke();
+  ctx.restore();
+}
+function igStatusIcon(ctx, cx, cy, r, ok) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = ok ? '#1FA347' : '#E03131';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = Math.max(2, r * 0.28);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (ok) { ctx.moveTo(cx - r * 0.45, cy + r * 0.02); ctx.lineTo(cx - r * 0.1, cy + r * 0.38); ctx.lineTo(cx + r * 0.5, cy - r * 0.35); }
+  else { ctx.moveTo(cx - r * 0.38, cy - r * 0.38); ctx.lineTo(cx + r * 0.38, cy + r * 0.38); ctx.moveTo(cx + r * 0.38, cy - r * 0.38); ctx.lineTo(cx - r * 0.38, cy + r * 0.38); }
+  ctx.stroke();
+  ctx.restore();
+}
+function igCalendarIcon(ctx, x, y, s) {
+  ctx.save();
+  ctx.fillStyle = '#2B2F3A';
+  igRound(ctx, x, y + s * 0.1, s, s * 0.9, s * 0.14); ctx.fill();
+  ctx.fillStyle = '#F6C431';
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) ctx.fillRect(x + s * (0.12 + c * 0.2), y + s * (0.4 + r * 0.17), s * 0.12, s * 0.1);
+  ctx.fillStyle = '#2B2F3A';
+  ctx.fillRect(x + s * 0.2, y, s * 0.1, s * 0.22);
+  ctx.fillRect(x + s * 0.7, y, s * 0.1, s * 0.22);
+  ctx.restore();
+}
+function igDrawFallbackBackground(ctx) {
+  const g = ctx.createLinearGradient(0, 0, IG_W, IG_H);
+  g.addColorStop(0, '#0A2A5E');
+  g.addColorStop(1, '#14448C');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, IG_W, IG_H);
+  igText(ctx, 'LOCOMOTIVE', 44, 56, igFont(800, 70), '#FFFFFF');
+  ctx.font = igFont(800, 70);
+  igText(ctx, '16 TAL', 44 + ctx.measureText('LOCOMOTIVE ').width, 56, igFont(800, 70), '#F7C925');
+  igText(ctx, 'STATUS REPORT', 48, 100, igFont(800, 30), '#FFFFFF');
+  igText(ctx, 'Reliable locomotives · Stronger tomorrows', IG_W / 2, 960, igFont(600, 26), 'rgba(255,255,255,.85)', 'center');
+}
+function igDrawDatePill(ctx, d) {
+  const x = 28, y = 113, w = 460, h = 66; // just covers the old pill, clear of the "STATUS REPORT" title
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#FFE15A'); g.addColorStop(1, '#F1B21C');
+  igRound(ctx, x, y, w, h, 14); ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+  igRound(ctx, x + 1, y + 1, w - 2, h - 2, 13); ctx.strokeStyle = 'rgba(120,80,0,.45)'; ctx.lineWidth = 2; ctx.stroke();
+  igCalendarIcon(ctx, x + 22, y + 13, 40);
+  igText(ctx, 'AS AT :', x + 82, y + h / 2 + 2, igFont(700, 24), '#2B2F3A');
+  ctx.font = igFont(700, 24);
+  const lx = x + 82 + ctx.measureText('AS AT :  ').width;
+  igText(ctx, `${d.dateLabelFull} (${d.timeLabel})`, lx, y + h / 2 + 1, igFitFont(ctx, `${d.dateLabelFull} (${d.timeLabel})`, 800, 32, x + w - 18 - lx), '#1C1F27');
+}
+function igCardHeader(ctx, x, y, w, h, c1, c2, r) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, c2); g.addColorStop(1, c1);
+  ctx.save();
+  igRound(ctx, x, y, w, h + r, r); ctx.clip();
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+function igDrawKpiPanel(ctx, d) {
+  const px = 20, py = 181, pw = 948, ph = 204;
+  igRound(ctx, px, py, pw, ph, 14); ctx.fillStyle = '#EAF1FB'; ctx.fill();
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.stroke();
+  const cardY = 193, cardH = 180;
+  // % availability
+  let x = 32, w = 190;
+  igRound(ctx, x, cardY, w, cardH, 10); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+  igCardHeader(ctx, x, cardY, w, 40, '#22702A', '#36963D', 10);
+  igText(ctx, '% AVAILABILITY', x + w / 2, cardY + 21, igFont(800, 18), '#FFFFFF', 'center');
+  const cx = x + w / 2, cy = cardY + 40 + (cardH - 40) / 2, r = 54;
+  ctx.lineWidth = 18; ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.strokeStyle = '#D3D9E2'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, d.pct / 100))); ctx.strokeStyle = '#2EA043'; ctx.stroke();
+  igText(ctx, `${d.pct.toFixed(2)}%`, cx, cy + 1, igFitFont(ctx, `${d.pct.toFixed(2)}%`, 800, 24, r * 1.5), '#1C1F27', 'center');
+  // total excl. 19 class
+  x = 232; w = 200;
+  igRound(ctx, x, cardY, w, cardH, 10); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+  igCardHeader(ctx, x, cardY, w, 52, '#0B3F8F', '#1554B5', 10);
+  igText(ctx, 'TOTAL 16-TAL', x + w / 2, cardY + 16, igFont(800, 16), '#FFFFFF', 'center');
+  igText(ctx, 'EXCLUDE 19 CLASS', x + w / 2, cardY + 36, igFont(800, 16), '#FFFFFF', 'center');
+  igTrainIcon(ctx, x + w / 2, cardY + 82, 40, '#0B3F8F');
+  igText(ctx, `${d.exclAvail} / ${d.exclMax}`, x + w / 2, cardY + 134, igFont(800, 36), '#0B3F8F', 'center');
+  igText(ctx, `(Max - ${d.exclMax})`, x + w / 2, cardY + 163, igFont(600, 17), '#33415C', 'center');
+  // class availability
+  x = 442; w = 514;
+  igRound(ctx, x, cardY, w, cardH, 10); ctx.fillStyle = '#F4F8FE'; ctx.fill();
+  igCardHeader(ctx, x, cardY, w, 34, '#2B6CC4', '#4A8DE0', 10);
+  igText(ctx, 'CLASS AVAILABILITY', x + w / 2, cardY + 18, igFont(800, 18), '#FFFFFF', 'center');
+  const gap = 10, inner = 8, cw = (w - inner * 2 - gap * 3) / 4, ch = cardH - 34 - 16, cyTop = cardY + 34 + 8;
+  d.classOrder.forEach((p, i) => {
+    const k = IG_CLASS[p], st = d.classStats[p];
+    const bx = x + inner + i * (cw + gap);
+    igRound(ctx, bx, cyTop, cw, ch, 8); ctx.fillStyle = k.tint; ctx.fill();
+    ctx.strokeStyle = k.c; ctx.lineWidth = 1.5; ctx.stroke();
+    igCardHeader(ctx, bx, cyTop, cw, 34, k.c, k.c2, 8);
+    igText(ctx, `${p} Class`, bx + cw / 2, cyTop + 18, igFont(800, 17), '#FFFFFF', 'center');
+    igText(ctx, `${st.available} / ${st.max}`, bx + cw / 2, cyTop + 34 + (ch - 34) * 0.42, igFont(800, 30), '#1C1F27', 'center');
+    igText(ctx, `(Max - ${st.max})`, bx + cw / 2, cyTop + 34 + (ch - 34) * 0.78, igFont(600, 15), '#33415C', 'center');
+  });
+}
+function igRemarkLines(row) {
+  if (row.available) return [];
+  // the duty code already shows under Status / Location when no depot is set — don't repeat it
+  const status = row.repairStatus && row.repairStatus.trim().toUpperCase() !== String(row.location).trim().toUpperCase() ? row.repairStatus : '';
+  const first = status ? status + (row.percent ? ` (${row.percent}%)` : '') : (row.percent ? `(${row.percent}%)` : '');
+  return [first, row.etr ? `ETR: ${row.etr}` : ''].filter(Boolean);
+}
+function igDrawClassColumn(ctx, d, p, x0, y0, colW, colH) {
+  const k = IG_CLASS[p], st = d.classStats[p], rows = d.rows[p];
+  ctx.save();
+  igRound(ctx, x0, y0, colW, colH, 10); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+  ctx.clip();
+  // header
+  const hh = 58;
+  igCardHeader(ctx, x0, y0, colW, hh, k.c, k.c2, 10);
+  igTrainIcon(ctx, x0 + 34, y0 + hh / 2, 32, '#FFFFFF');
+  igText(ctx, `${p} CLASS`, x0 + 62, y0 + hh / 2 + 1, igFont(800, 26), '#FFFFFF');
+  const bw = 104, bh = 44, bx = x0 + colW - bw - 10, by = y0 + (hh - bh) / 2;
+  igRound(ctx, bx, by, bw, bh, 8); ctx.fillStyle = k.tint; ctx.fill();
+  igText(ctx, `${st.available} / ${st.max}`, bx + bw / 2, by + 17, igFont(800, 21), '#1C1F27', 'center');
+  igText(ctx, `(Max - ${st.max})`, bx + bw / 2, by + 35, igFont(600, 11), '#33415C', 'center');
+  // column titles
+  const cols = [30, 98, 108];
+  cols.push(colW - cols.reduce((a, b) => a + b, 0));
+  const titles = ['No.', 'Locomotive', 'Status / Location', 'Remarks / ETR'];
+  const th = 26, ty = y0 + hh;
+  ctx.fillStyle = k.tint2; ctx.fillRect(x0, ty, colW, th);
+  let cx = x0;
+  titles.forEach((t, i) => {
+    igText(ctx, t, cx + cols[i] / 2, ty + th / 2 + 1, igFitFont(ctx, t, 700, 12, cols[i] - 6), '#2B2F3A', 'center');
+    cx += cols[i];
+  });
+  // rows: shrink the font until every row fits, then share out the spare height
+  const top = ty + th, avail = y0 + colH - top;
+  let f = 15, layout;
+  for (; f >= 8.5; f -= 0.5) {
+    ctx.font = igFont(500, f);
+    const lh = f * 1.22, pad = Math.max(3, f * 0.35);
+    layout = rows.map(r => {
+      const loc = igWrap(ctx, r.location, cols[2] - f * 1.9 - 8);
+      const rem = r.available ? ['-'] : igWrap(ctx, igRemarkLines(r).join('\n') || '-', cols[3] - 12);
+      return { r, loc, rem, h: Math.max(1, loc.length, rem.length) * lh + pad * 2 };
+    });
+    if (layout.reduce((s2, l) => s2 + l.h, 0) <= avail) break;
+  }
+  f = Math.max(f, 8.5);
+  const used = layout.reduce((s2, l) => s2 + l.h, 0);
+  const extra = rows.length ? Math.max(0, (avail - used) / rows.length) : 0;
+  const lh = f * 1.22;
+  let y = top;
+  layout.forEach((l, i) => {
+    const h = l.h + extra;
+    ctx.fillStyle = i % 2 ? k.tint : '#FFFFFF';
+    ctx.fillRect(x0, y, colW, h);
+    ctx.strokeStyle = '#DCE3EC'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, y + h); ctx.lineTo(x0 + colW, y + h); ctx.stroke();
+    const mid = y + h / 2;
+    let x = x0;
+    igText(ctx, String(i + 1), x + cols[0] / 2, mid, igFont(600, f), '#2B2F3A', 'center');
+    x += cols[0];
+    const locoLabel = `${l.r.asset}${l.r.ft ? ' (FT)' : ''}`;
+    igText(ctx, locoLabel, x + cols[1] / 2, mid, igFitFont(ctx, locoLabel, 700, f, cols[1] - 6, 7), '#1C1F27', 'center');
+    x += cols[1];
+    const ir = f * 0.72;
+    igStatusIcon(ctx, x + 6 + ir, mid, ir, l.r.available);
+    ctx.font = igFont(l.r.available ? 600 : 700, f);
+    l.loc.forEach((t, j) => igText(ctx, t, x + 12 + ir * 2, mid + (j - (l.loc.length - 1) / 2) * lh, ctx.font, '#1C1F27'));
+    x += cols[2];
+    ctx.font = igFont(500, f);
+    l.rem.forEach((t, j) => igText(ctx, t, l.r.available ? x + cols[3] / 2 : x + 6, mid + (j - (l.rem.length - 1) / 2) * lh, ctx.font, '#2B2F3A', l.r.available ? 'center' : 'left'));
+    y += h;
+  });
+  // vertical grid lines
+  ctx.strokeStyle = '#DCE3EC'; ctx.lineWidth = 1;
+  let vx = x0;
+  cols.slice(0, -1).forEach(cw => { vx += cw; ctx.beginPath(); ctx.moveTo(vx, ty); ctx.lineTo(vx, y0 + colH); ctx.stroke(); });
+  ctx.restore();
+  igRound(ctx, x0, y0, colW, colH, 10); ctx.strokeStyle = k.c; ctx.lineWidth = 2; ctx.stroke();
+}
+function igDrawTables(ctx, d) {
+  const px = 20, py = 384, pw = 1507, ph = 517;
+  igRound(ctx, px, py, pw, ph, 14); ctx.fillStyle = '#EAF1FB'; ctx.fill();
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.stroke();
+  const pad = 8, gap = 8, colW = (pw - pad * 2 - gap * 3) / 4;
+  d.classOrder.forEach((p, i) => igDrawClassColumn(ctx, d, p, px + pad + i * (colW + gap), py + pad, colW, ph - pad * 2));
+}
+async function renderStatusInfographic(d) {
+  const [img] = await Promise.all([igLoadImage(IG_BG_SRC), document.fonts ? document.fonts.ready : Promise.resolve()]);
+  const canvas = document.createElement('canvas');
+  canvas.width = IG_W;
+  canvas.height = IG_H;
+  const ctx = canvas.getContext('2d');
+  if (img) ctx.drawImage(img, 0, 0, IG_W, IG_H); else igDrawFallbackBackground(ctx);
+  igDrawKpiPanel(ctx, d);
+  igDrawDatePill(ctx, d);
+  igDrawTables(ctx, d);
+  return canvas;
+}
+async function openStatusInfographicModal() {
+  const modal = document.getElementById('modal');
+  modal.style.maxWidth = '980px';
+  modal.innerHTML = `
+    <div class="modal-head">
+      <h2>Status Infographic</h2>
+      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
+    </div>
+    <div class="modal-body">
+      <div id="igPreview" style="min-height:200px;display:flex;align-items:center;justify-content:center;" class="dim">Generating&hellip;</div>
+      <div id="igNote" class="dim" style="font-size:12px;margin-top:8px;"></div>
+    </div>
+    <div class="modal-foot" style="flex-wrap:wrap;">
+      <button class="btn btn-ghost" id="modalCancelBtn">Close</button>
+      <button class="btn btn-ghost" id="igEditEtrBtn">Edit ETR / remarks</button>
+      <button class="btn btn-ghost" id="igCopyBtn" hidden>Copy image</button>
+      <button class="btn btn-ghost" id="igDownloadBtn" disabled>Download PNG</button>
+      <button class="btn btn-primary" id="igShareBtn" hidden>Share</button>
+    </div>`;
+  document.getElementById('modalBackdrop').classList.add('open');
+  document.getElementById('modalBackdrop').scrollTop = 0;
+  document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+  document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+  document.getElementById('igEditEtrBtn').addEventListener('click', () => { modal.style.maxWidth = ''; openFleetStatusReportModal(); });
+  let d, blob;
+  try {
+    d = fleetStatusReportData();
+    const canvas = await renderStatusInfographic(d);
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('no image');
+  } catch (err) {
+    const pv = document.getElementById('igPreview');
+    if (pv) pv.textContent = 'Could not create the image — please try again.';
+    return;
+  }
+  const preview = document.getElementById('igPreview');
+  if (!preview) return; // pop-up was closed or replaced meanwhile
+  const fname = `LOKO16TAL_Status_${d.reportDate}_${d.timeLabel}.png`;
+  const url = URL.createObjectURL(blob);
+  preview.className = '';
+  preview.innerHTML = `<img src="${url}" alt="Locomotive 16 TAL status infographic" style="width:100%;height:auto;border-radius:8px;display:block;">`;
+  document.getElementById('igNote').textContent = `As at ${d.dateLabelFull} (${d.timeLabel}) — latest Daily Status. Availability ${d.exclAvail}/${d.exclMax} (${d.pct.toFixed(2)}%). Remarks / ETR come from "Edit ETR / remarks".`;
+  const dl = document.getElementById('igDownloadBtn');
+  dl.disabled = false;
+  dl.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  if (navigator.clipboard && window.ClipboardItem) {
+    const cp = document.getElementById('igCopyBtn');
+    cp.hidden = false;
+    cp.addEventListener('click', async () => {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Image copied — paste it into WhatsApp'); }
+      catch (e) { toast('Copy not allowed here — use Download instead', true); }
+    });
+  }
+  let file = null;
+  try { file = new File([blob], fname, { type: 'image/png' }); } catch (e) { file = null; }
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    const sh = document.getElementById('igShareBtn');
+    sh.hidden = false;
+    sh.addEventListener('click', async () => {
+      try { await navigator.share({ files: [file], title: 'Locomotive 16 TAL status' }); }
+      catch (e) { if (e && e.name !== 'AbortError') toast('Share failed — use Download instead', true); }
+    });
+  }
+}
 function openFleetStatusReportModal() {
   const modal = document.getElementById('modal');
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
@@ -9898,6 +10273,7 @@ function openModal(view, editIdx = null, prefill = null) {
 
 function closeModal() {
   document.getElementById('modalBackdrop').classList.remove('open');
+  document.getElementById('modal').style.maxWidth = ''; // the infographic pop-up widens it
 }
 
 function readFailureForm() {
