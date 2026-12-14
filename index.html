@@ -707,6 +707,35 @@
   .ds-drawer-nav button{border:none;background:var(--panel-2);color:var(--text);width:32px;height:32px;border-radius:8px;font-size:18px;line-height:1;cursor:pointer;}
   .ds-drawer-nav button:disabled{opacity:.35;cursor:not-allowed;}
   #dsDrawer .usw-drawer-close{margin-left:0;}
+  .ds-quick{max-width:520px;margin:0 auto;padding:12px;display:flex;flex-direction:column;gap:12px;}
+  .ds-q-top{display:flex;flex-direction:column;align-items:center;gap:10px;}
+  .ds-q-progress{width:100%;}
+  .ds-q-progress-txt{font-size:13px;text-align:center;margin-bottom:6px;}
+  .ds-q-progress-txt b{font-family:var(--mono);font-size:15px;}
+  .ds-q-bar{height:8px;border-radius:999px;background:var(--panel-2);overflow:hidden;}
+  .ds-q-bar i{display:block;height:100%;background:var(--green);border-radius:999px;}
+  .ds-q-card{background:var(--panel-2);border:1px solid var(--border-soft);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;animation:dsQIn .18s ease;touch-action:pan-y;}
+  @keyframes dsQIn{from{opacity:0;transform:translateX(24px);}to{opacity:1;transform:none;}}
+  .ds-q-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
+  .ds-q-asset{font-family:var(--mono);font-size:40px;font-weight:800;line-height:1;}
+  .ds-q-class{font-size:12px;color:var(--text-dim);margin-top:4px;}
+  .ds-q-prev{font-size:14px;color:var(--text-dim);line-height:1.5;}
+  .ds-q-prev b{color:var(--text);}
+  .ds-quick .ds-code-btn{min-height:52px;font-size:15px;border-radius:10px;padding:8px 10px;text-align:center;white-space:normal;word-break:break-word;}
+  .ds-quick .ds-code-btn.ds-q-same{width:100%;min-height:56px;font-size:15px;font-weight:600;text-align:center;}
+  .ds-q-codes{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .ds-quick .ds-key-row input{font-size:16px;padding:12px;}
+  .ds-quick .ds-key-row .btn{font-size:14px;padding:10px 18px;}
+  .ds-q-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;}
+  .ds-q-nav .btn{min-height:46px;font-size:14px;justify-content:center;}
+  .ds-q-nav #dsQSkip{justify-self:end;}
+  .ds-q-nav .ds-q-clear{color:var(--red);}
+  .ds-q-hint{font-size:11.5px;text-align:center;}
+  .ds-q-done{align-items:center;text-align:center;padding:28px 16px;}
+  .ds-q-done-icon{width:64px;height:64px;border-radius:50%;background:var(--green-soft);color:var(--green);font-size:34px;font-weight:800;display:flex;align-items:center;justify-content:center;}
+  .ds-q-done-title{font-size:18px;font-weight:800;}
+  .ds-q-done-btns{display:flex;flex-direction:column;gap:8px;width:100%;}
+  .ds-q-done-btns .btn{min-height:46px;justify-content:center;font-size:14px;}
   input.daily-cell-input.ds-jump-flash{outline:3px solid var(--brand) !important;outline-offset:-1px;}
   details.ds-ref-details{margin-top:14px;}
   details.ds-ref-details > summary{cursor:pointer;list-style:none;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);padding:12px 14px;background:var(--glass-fill);border:1px solid var(--glass-border);border-radius:8px;}
@@ -8383,7 +8412,18 @@ function wireAssetFlagCells() {
    DAILY STATUS — FLEET BOARD (tile view) + Board/Grid toggle.
    The grid stays the place to type duty codes; the board is for reading the fleet at a glance.
    ============================================================ */
-let dsLayout = (() => { try { return localStorage.getItem('loko_ds_layout') === 'grid' ? 'grid' : 'board'; } catch (e) { return 'board'; } })();
+let dsLayout = (() => { try { const v = localStorage.getItem('loko_ds_layout'); return v === 'grid' || v === 'quick' ? v : 'board'; } catch (e) { return 'board'; } })();
+// "Quick" (one loco per screen) is a phone / touch-tablet entry view only — never offered on desktop or to viewers.
+const DS_QUICK_MQ = window.matchMedia ? window.matchMedia('(max-width:700px), (pointer:coarse) and (max-width:1024px)') : null;
+function dsQuickAllowed() { return !isViewer() && !!(DS_QUICK_MQ && DS_QUICK_MQ.matches); }
+function dsEffectiveLayout() {
+  if (dsLayout === 'quick') return dsQuickAllowed() ? 'quick' : 'board';
+  return dsLayout === 'grid' ? 'grid' : 'board';
+}
+if (DS_QUICK_MQ) {
+  const onQuickMq = () => { if (currentView === 'dailyStatus' && dsLayout === 'quick') renderDailyStatus(); };
+  if (DS_QUICK_MQ.addEventListener) DS_QUICK_MQ.addEventListener('change', onQuickMq); else if (DS_QUICK_MQ.addListener) DS_QUICK_MQ.addListener(onQuickMq);
+}
 let dsBoardDate = null;
 let dsBoardFilter = 'all';
 let dsDrawerAsset = null;
@@ -8497,7 +8537,7 @@ function wireDsBoard() {
   });
 }
 function setDsLayout(layout) {
-  dsLayout = layout === 'grid' ? 'grid' : 'board';
+  dsLayout = layout === 'grid' || layout === 'quick' ? layout : 'board';
   try { localStorage.setItem('loko_ds_layout', dsLayout); } catch (e) { /* storage unavailable */ }
 }
 /* ---- keying in a duty code from the board's side panel ---- */
@@ -8545,6 +8585,210 @@ function dsKeyInHtml(asset, dateStr, e) {
     <label class="ds-autonext"><input type="checkbox" id="dsAutoNext"${dsAutoNext ? ' checked' : ''}> Go to next loco after saving</label>
   </div>`;
 }
+// Saves one day's duty code exactly like typing it into the grid (PE History / USW / L/E pop-ups,
+// ETR clean-up, merge-safe write). Returns { ok, modal, value } — modal: a follow-up pop-up opened.
+async function dsSaveDayCode(asset, dateStr, rawVal) {
+  const inp = document.createElement('input');
+  inp.dataset.asset = String(asset);
+  inp.dataset.date = dateStr;
+  inp.value = rawVal || '';
+  await saveDailyCellValue(inp);
+  return {
+    ok: !inp.classList.contains('save-error'),
+    modal: document.getElementById('modalBackdrop').classList.contains('open'),
+    value: inp.value,
+  };
+}
+
+/* ---- Quick entry (phones): one loco per screen, tap a code -> saved -> next loco ---- */
+let dsQuickAsset = null;
+let dsQuickDoneDate = null; // day whose queue has been finished (shows the done screen)
+let dsQuickPendingOnly = (() => { try { return localStorage.getItem('loko_ds_quick_pending') !== '0'; } catch (e) { return true; } })();
+let _dsQuickBusy = false;
+function dsQuickQueue(dateStr) { // active (not inactive) locos in board order — the category filter is ignored here
+  return dsBoardOrderAll().filter(a => {
+    const loco = DATA.locoPerf.find(l => l.asset === a);
+    return loco && dsBoardEntry(loco, dateStr).cat !== 'inactive';
+  });
+}
+function dsBoardOrderAll() {
+  const saved = dsBoardFilter;
+  dsBoardFilter = 'all';
+  try { return dsBoardOrder(); } finally { dsBoardFilter = saved; }
+}
+function dsQuickKeyed(asset, dateStr) { return !!(DATA.dailyStatus[`${asset}|${dateStr}`] || '').trim(); }
+function dsQuickNextFrom(asset, dateStr) { // null = nothing left -> done screen
+  const q = dsQuickQueue(dateStr);
+  const idx = q.indexOf(asset);
+  if (!dsQuickPendingOnly) return idx > -1 && idx < q.length - 1 ? q[idx + 1] : null;
+  for (let step = 1; step <= q.length; step++) {
+    const a = q[(idx + step + q.length) % q.length];
+    if (a !== asset && !dsQuickKeyed(a, dateStr)) return a;
+  }
+  return null;
+}
+function dsQuickCurrent(dateStr) {
+  if (dsQuickDoneDate === dateStr) return null;
+  const q = dsQuickQueue(dateStr);
+  if (dsQuickAsset != null && q.includes(dsQuickAsset)) return dsQuickAsset;
+  const first = dsQuickPendingOnly ? q.find(a => !dsQuickKeyed(a, dateStr)) : q[0];
+  return first == null ? null : first;
+}
+function dsQuickHtml() {
+  const dateStr = dsBoardDateResolved();
+  const q = dsQuickQueue(dateStr);
+  const keyed = q.filter(a => dsQuickKeyed(a, dateStr)).length;
+  const inactiveN = DATA.locoPerf.length - q.length;
+  const pct = q.length ? Math.round(keyed / q.length * 100) : 100;
+  const nDays = daysInMonthCount(dailyStatusMonth);
+  const dayNum = Number(dateStr.slice(8, 10));
+  const dayLabel = new Date(dateStr + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const head = `<div class="ds-q-top">
+      <div class="ds-day-stepper">
+        <button type="button" class="btn btn-ghost" id="dsQPrevDay" aria-label="Previous day"${dayNum <= 1 ? ' disabled style="opacity:.35;"' : ''}>&lsaquo;</button>
+        <div class="ds-day-label">${esc(dayLabel)}</div>
+        <button type="button" class="btn btn-ghost" id="dsQNextDay" aria-label="Next day"${dayNum >= nDays ? ' disabled style="opacity:.35;"' : ''}>&rsaquo;</button>
+      </div>
+      <div class="ds-q-progress">
+        <div class="ds-q-progress-txt"><b>${keyed} / ${q.length}</b> keyed in${inactiveN ? ` <span class="dim">&middot; ${inactiveN} inactive skipped</span>` : ''}</div>
+        <div class="ds-q-bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <label class="ds-autonext"><input type="checkbox" id="dsQPendingOnly"${dsQuickPendingOnly ? ' checked' : ''}> Only locos not keyed in yet</label>
+    </div>`;
+  const asset = dsQuickCurrent(dateStr);
+  if (asset == null) {
+    const fleet = DATA.locoPerf.map(l => dsBoardEntry(l, dateStr)).filter(e => ['23', '24', '25'].includes(locoClassPrefix(e.loco)) && e.cat !== 'inactive');
+    const fa = fleet.filter(e => e.available).length;
+    const fpct = fleet.length ? Math.floor((fa / fleet.length) * 10000) / 100 : 0;
+    const allDone = keyed === q.length;
+    return `<div class="ds-quick">${head}
+      <div class="ds-q-card ds-q-done">
+        <div class="ds-q-done-icon">${allDone ? '&#10003;' : '&#8987;'}</div>
+        <div class="ds-q-done-title">${allDone ? `All locos keyed in for ${esc(dsShortDate(dateStr))}` : `${q.length - keyed} loco${q.length - keyed === 1 ? '' : 's'} still not keyed in`}</div>
+        <div class="ds-fleet-avail" style="justify-content:center;">Fleet available <b>${fa}/${fleet.length}</b><span class="pct">${fpct.toFixed(2)}%</span></div>
+        <div class="ds-q-done-btns">
+          <button type="button" class="btn btn-primary" id="dsQCopyReport">Copy WhatsApp report</button>
+          <button type="button" class="btn btn-ghost" id="dsQReviewBoard">Review on Board</button>
+          <button type="button" class="btn btn-ghost" id="dsQRestart">Go through all locos again</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  const loco = DATA.locoPerf.find(l => l.asset === asset);
+  const rec = DATA.assetFlags[asset];
+  const explicit = (DATA.dailyStatus[`${asset}|${dateStr}`] || '').trim();
+  const prevDay = shiftDateStr(dateStr, -1);
+  const prev = effectiveStatusForReport(asset, prevDay);
+  const prevVal = (prev.value || '').trim();
+  const prevTxt = prevVal ? `${esc(prevVal)}${prev.date && prev.date !== prevDay ? ` <span class="dim">since ${dsShortDate(prev.date)}</span>` : ''}` : '<span class="dim">no entry</span>';
+  const pos = q.indexOf(asset);
+  const btn = (v, label, extra) => `<button type="button" class="ds-code-btn cat-${classifyDailyValue(v) || 'none'}${extra || ''}" data-dsq-code="${esc(v)}" title="${esc(v)}">${label}</button>`;
+  const codes = collectDailyStatusOptions().filter(v => v.toUpperCase() !== 'INACTIVE').slice(0, 10);
+  const sameBtn = prevVal && prevVal.toUpperCase() !== 'INACTIVE'
+    ? btn(prevVal, `Same as ${prev.date === prevDay ? 'yesterday' : dsShortDate(prev.date)}: <b>${esc(prevVal)}</b>`, ' ds-q-same' + (prevVal === explicit ? ' cur' : '')) : '';
+  return `<div class="ds-quick">${head}
+    <div class="ds-q-card" id="dsQCard">
+      <div class="ds-q-card-head">
+        <div>
+          <div class="ds-q-asset">${esc(asset)}</div>
+          <div class="ds-q-class">${esc((loco && loco.class) || '')} &middot; ${pos + 1} of ${q.length}</div>
+        </div>
+        <div class="ds-tile-badges">${assetTonnageFlag(rec) === 'notfit' ? '' : '<span class="ds-badge ft">FT</span>'}${isOverhaulOverdue(rec) ? '<span class="ds-badge oh">OH due</span>' : ''}</div>
+      </div>
+      <div class="ds-q-prev">Yesterday: <b>${prevTxt}</b>${explicit ? `<br>Today: <b>${esc(explicit)}</b>` : ''}</div>
+      ${sameBtn}
+      <div class="ds-q-codes">${codes.map(v => btn(v, esc(v), v === explicit ? ' cur' : '')).join('')}</div>
+      <form class="ds-key-row" id="dsQForm" autocomplete="off">
+        <input type="text" id="dsQInput" list="dsQOptions" placeholder="Type other code&hellip;" aria-label="Other duty code" enterkeyhint="done">
+        <button type="submit" class="btn btn-primary">Save</button>
+      </form>
+      <datalist id="dsQOptions">${collectDailyStatusOptions().map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+      <div class="ds-q-nav">
+        <button type="button" class="btn btn-ghost" id="dsQBack"${pos <= 0 ? ' disabled' : ''}>&lsaquo; Back</button>
+        ${explicit ? '<button type="button" class="btn btn-ghost ds-q-clear" id="dsQClear">Clear</button>' : '<span></span>'}
+        <button type="button" class="btn btn-ghost" id="dsQSkip">Skip &rsaquo;</button>
+      </div>
+    </div>
+    <div class="ds-q-hint dim">Tap a code to save and go to the next loco. Swipe left to skip, right to go back.</div>
+  </div>`;
+}
+function dsQuickGo(asset, dateStr) {
+  if (asset == null) dsQuickDoneDate = dateStr;
+  else { dsQuickAsset = asset; dsQuickDoneDate = null; }
+  renderDailyStatus();
+}
+async function dsQuickSave(asset, dateStr, rawVal, isClear) {
+  if (_dsQuickBusy) return;
+  _dsQuickBusy = true;
+  const card = document.getElementById('dsQCard');
+  if (card) card.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  try {
+    const res = await dsSaveDayCode(asset, dateStr, rawVal);
+    if (!res.ok) { if (card) card.querySelectorAll('button').forEach(b => { b.disabled = false; }); return; }
+    if (isClear || !res.value) { dsQuickGo(asset, dateStr); return; }
+    dsQuickGo(dsQuickNextFrom(asset, dateStr), dateStr); // a PE / USW / L/E pop-up, if any, stays open on top
+  } finally {
+    _dsQuickBusy = false;
+  }
+}
+function wireDsQuick() {
+  const dateStr = dsBoardDateResolved();
+  const shiftDay = delta => {
+    const next = shiftDateStr(dateStr, delta);
+    if (!next.startsWith(dailyStatusMonth + '-')) return;
+    dsBoardDate = next;
+    deploymentSelectedDate = next;
+    dsQuickAsset = null;
+    renderDailyStatus();
+  };
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+  on('dsQPrevDay', () => shiftDay(-1));
+  on('dsQNextDay', () => shiftDay(1));
+  const pend = document.getElementById('dsQPendingOnly');
+  if (pend) pend.addEventListener('change', () => {
+    dsQuickPendingOnly = pend.checked;
+    try { localStorage.setItem('loko_ds_quick_pending', dsQuickPendingOnly ? '1' : '0'); } catch (e) { /* storage unavailable */ }
+    dsQuickDoneDate = null;
+    renderDailyStatus();
+  });
+  on('dsQCopyReport', () => openFleetStatusReportModal());
+  on('dsQReviewBoard', () => { setDsLayout('board'); renderDailyStatus(); });
+  on('dsQRestart', () => {
+    dsQuickPendingOnly = false;
+    try { localStorage.setItem('loko_ds_quick_pending', '0'); } catch (e) { /* storage unavailable */ }
+    dsQuickGo(dsQuickQueue(dateStr)[0] ?? null, dateStr);
+  });
+  const card = document.getElementById('dsQCard');
+  if (!card) return;
+  const asset = dsQuickCurrent(dateStr);
+  const q = dsQuickQueue(dateStr);
+  const pos = q.indexOf(asset);
+  const back = () => { if (pos > 0) dsQuickGo(q[pos - 1], dateStr); };
+  const skip = () => dsQuickGo(dsQuickNextFrom(asset, dateStr), dateStr);
+  card.querySelectorAll('[data-dsq-code]').forEach(b => b.addEventListener('click', () => dsQuickSave(asset, dateStr, b.dataset.dsqCode, false)));
+  on('dsQBack', back);
+  on('dsQSkip', skip);
+  on('dsQClear', () => dsQuickSave(asset, dateStr, '', true));
+  const form = document.getElementById('dsQForm');
+  const input = document.getElementById('dsQInput');
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    if (!input.value.trim()) { input.focus(); return; }
+    dsQuickSave(asset, dateStr, input.value, false);
+  });
+  let sx = null, sy = null;
+  card.addEventListener('touchstart', ev => {
+    if (ev.target.closest('input')) { sx = null; return; }
+    sx = ev.touches[0].clientX; sy = ev.touches[0].clientY;
+  }, { passive: true });
+  card.addEventListener('touchend', ev => {
+    if (sx == null) return;
+    const dx = ev.changedTouches[0].clientX - sx, dy = ev.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dx < 0) skip(); else back(); }
+  }, { passive: true });
+}
+
 async function dsKeyInSave(asset, dateStr, rawVal, isClear) {
   if (_dsKeyInBusy) return;
   _dsKeyInBusy = true;
@@ -8554,21 +8798,17 @@ async function dsKeyInSave(asset, dateStr, rawVal, isClear) {
     const order = dsBoardOrder(); // taken before saving: the new code may move this loco out of a filtered view
     const idx = order.indexOf(asset);
     const nextAsset = idx > -1 && idx < order.length - 1 ? order[idx + 1] : null;
-    const inp = document.createElement('input');
-    inp.dataset.asset = String(asset);
-    inp.dataset.date = dateStr;
-    inp.value = rawVal || '';
-    await saveDailyCellValue(inp); // same save as the grid: PE History / USW / L/E pop-ups, ETR clean-up, merge-safe write
-    if (inp.classList.contains('save-error')) {
+    const res = await dsSaveDayCode(asset, dateStr, rawVal);
+    if (!res.ok) {
       if (drawer) drawer.querySelectorAll('.ds-key-in button').forEach(b => { b.disabled = false; });
       return;
     }
-    if (document.getElementById('modalBackdrop').classList.contains('open')) {
+    if (res.modal) {
       closeDsDrawer(); // the follow-up pop-up sits under the side panel otherwise
       renderDailyStatus();
       return;
     }
-    if (dsDrawerAsset === asset && dsAutoNext && !isClear && inp.value) {
+    if (dsDrawerAsset === asset && dsAutoNext && !isClear && res.value) {
       if (nextAsset != null) dsDrawerAsset = nextAsset;
       else if (idx === order.length - 1) toast('Saved — that was the last loco on the board');
     }
@@ -8717,7 +8957,9 @@ function openDsDrawer(asset) {
   document.getElementById('dsDrawerBackdrop').classList.add('open');
 }
 function renderDailyStatus() {
-  const isGrid = dsLayout === 'grid';
+  const layoutNow = dsEffectiveLayout();
+  const isGrid = layoutNow === 'grid';
+  const isQuick = layoutNow === 'quick';
   const nDays = daysInMonthCount(dailyStatusMonth);
   const todayStr = todayDateStr();
   let lastClass = null;
@@ -8768,7 +9010,7 @@ function renderDailyStatus() {
           <button class="btn btn-ghost ds-wa-btn" id="dsCopyStatusReportBtn" title="Copy Availability Status (WhatsApp)" aria-label="Copy Availability Status (WhatsApp)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></button>
         </div>
         <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
-          <div class="usw-layout-toggle" role="group" aria-label="Layout"><button type="button" data-ds-layout="board" class="${isGrid ? '' : 'active'}">Board</button><button type="button" data-ds-layout="grid" class="${isGrid ? 'active' : ''}">Grid</button></div>
+          <div class="usw-layout-toggle" role="group" aria-label="Layout"><button type="button" data-ds-layout="board" class="${layoutNow === 'board' ? 'active' : ''}">Board</button><button type="button" data-ds-layout="grid" class="${isGrid ? 'active' : ''}">Grid</button>${dsQuickAllowed() ? `<button type="button" data-ds-layout="quick" class="${isQuick ? 'active' : ''}">Quick</button>` : ''}</div>
           <div class="dim" style="font-size:11px;"><span id="dsFilledCount">${monthFilled}</span> of ${DATA.locoPerf.length * nDays} cells filled this month</div>
           <div style="font-size:12px;font-weight:700;color:var(--brand);">Fleet total (final): <span id="dsFleetKm">${fmtKm(fleetKm)}</span> km</div>
         </div>
@@ -8783,13 +9025,13 @@ function renderDailyStatus() {
         </table>
       </div>
       <div class="row-count">Click any cell to choose from previously used codes (e.g. "KVDT", "yad prai", "26", "27") or type a new one &mdash; type "Failed" to flag a failure. Total KM is calculated per locomotive from that month's duty codes using the fixed distance-per-code table below &mdash; codes not in that table contribute 0km. Additional KM is a manual entry for any distance the formula doesn't capture; Total Final KM = Total KM + Additional KM. Leave a cell blank for a normal/unassigned day. Source: Reliability_Loco_16-TAL_3.xlsx</div>
-    </div>` : `<div class="panel">${dsBoardHtml()}</div>`}
-    <div class="panel" id="dsDeploymentPanel" style="margin-top:14px;">${deploymentSummaryPanelHtml()}</div>
+    </div>` : isQuick ? `<div class="panel">${dsQuickHtml()}</div>` : `<div class="panel">${dsBoardHtml()}</div>`}
+    ${isQuick ? '' : `<div class="panel" id="dsDeploymentPanel" style="margin-top:14px;">${deploymentSummaryPanelHtml()}</div>
     <div class="panel" id="dsMonthlyTotals" style="margin-top:14px;">
       <div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);margin-bottom:10px;">Fleet Total Final KM by Month</div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;">${monthlyTotalsHtml}</div>
     </div>
-    <details class="ds-ref-details"><summary>KM reference tables</summary>${kmReferenceTablePanelHtml()}${dutyCodeKmReferencePanelHtml()}</details>
+    <details class="ds-ref-details"><summary>KM reference tables</summary>${kmReferenceTablePanelHtml()}${dutyCodeKmReferencePanelHtml()}</details>`}
     <datalist id="dailyStatusOptions">${optionsHtml}</datalist>
   `;
   wireDailyStatusNav();
@@ -8799,13 +9041,13 @@ function renderDailyStatus() {
   wireDeploymentSummaryInputs();
   wireDeploymentDateControl();
   wireAssetFlagCells();
-  if (!isGrid) wireDsBoard();
+  if (isQuick) wireDsQuick(); else if (!isGrid) wireDsBoard();
   document.querySelectorAll('[data-ds-layout]').forEach(btn => btn.addEventListener('click', () => {
-    if (btn.dataset.dsLayout === dsLayout) return;
+    if (btn.dataset.dsLayout === layoutNow) return;
     setDsLayout(btn.dataset.dsLayout);
     renderDailyStatus();
   }));
-  if (dsDrawerAsset != null) { if (isGrid) closeDsDrawer(); else openDsDrawer(dsDrawerAsset); }
+  if (dsDrawerAsset != null) { if (isGrid || isQuick) closeDsDrawer(); else openDsDrawer(dsDrawerAsset); }
   requestAnimationFrame(() => {
     const todayCell = document.querySelector('table.daily-table th.today-col');
     if (todayCell) todayCell.scrollIntoView({ block: 'nearest', inline: 'center' });
