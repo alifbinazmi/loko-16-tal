@@ -9852,7 +9852,6 @@ async function startApp() {
 }
 
 /* ---------- auth gate ---------- */
-const IDLE_LIMIT_MS = 3 * 60 * 60 * 1000;
 let CURRENT_ROLE = 'admin';
 function isViewer() { return CURRENT_ROLE === 'viewer' || CURRENT_ROLE === 'viewer_limited'; }
 function isLimitedViewer() { return CURRENT_ROLE === 'viewer_limited'; }
@@ -9881,43 +9880,24 @@ function performLogout(reasonMessage) {
   localStorage.removeItem('loko_login_at');
   location.reload();
 }
-/* Admin accounts other than the priority user get a hard 1-hour session counted
-   from login (active or not), so nobody keeps a stale tab open for hours.
-   The priority user and viewers keep the 3-hour idle rule. */
-const ADMIN_SESSION_MS = 60 * 60 * 1000;
-const ADMIN_SESSION_ENDED_MSG = 'Session ended after 1 hour \u2014 please log in again.';
-function hourLimitApplies() {
-  const role = localStorage.getItem('loko_role') || 'admin';
-  if (role === 'viewer' || role === 'viewer_limited') return false;
-  return !isPriorityUser();
-}
-function adminSessionMsLeft() {
-  if (!hourLimitApplies()) return Infinity;
-  const loginAt = Number(localStorage.getItem('loko_login_at') || 0);
-  if (!loginAt) return ADMIN_SESSION_MS;
-  return ADMIN_SESSION_MS - (Date.now() - loginAt);
+/* Idle log-out: the priority user (305836) after 3 hours of no activity;
+   every other account (other admins, all viewers) after 1 hour. */
+function idleLimitMs() { return (isPriorityUser() ? 3 : 1) * 60 * 60 * 1000; }
+function idleLogoutMsg(ms) {
+  const h = Math.round(ms / 3600000);
+  return 'Logged out after ' + h + (h === 1 ? ' hour' : ' hours') + ' of no activity \u2014 please log in again.';
 }
 function isSessionExpired() {
   if (localStorage.getItem('loko_authed') !== '1') return true;
   const lastActivity = Number(localStorage.getItem('loko_last_activity') || 0);
   if (!lastActivity) return true;
-  if (adminSessionMsLeft() <= 0) return true;
-  return Date.now() - lastActivity > IDLE_LIMIT_MS;
+  return Date.now() - lastActivity > idleLimitMs();
 }
-let _sessionWarned = false;
 function checkSessionTick() {
   if (localStorage.getItem('loko_authed') !== '1') return;
-  const left = adminSessionMsLeft();
-  if (left <= 0) {
-    if (pendingSaveCount > 0) return; // let the save finish; try again next tick
-    performLogout(ADMIN_SESSION_ENDED_MSG);
-    return;
-  }
-  if (left <= 5 * 60 * 1000 && !_sessionWarned) {
-    _sessionWarned = true;
-    toast('Your session ends in ' + Math.max(1, Math.ceil(left / 60000)) + ' minutes \u2014 finish and save your entry.', true);
-  }
-  if (isSessionExpired()) performLogout();
+  if (!isSessionExpired()) return;
+  if (pendingSaveCount > 0) return; // let the save finish; try again next tick
+  performLogout(idleLogoutMsg(idleLimitMs()));
 }
 let _lastActivityWrite = 0;
 function recordActivity() {
@@ -9942,8 +9922,7 @@ async function handleLoginSubmit(e) {
   localStorage.setItem('loko_last_activity', String(Date.now()));
   localStorage.setItem('loko_role', data.role || 'admin');
   localStorage.setItem('loko_user', username);
-  localStorage.setItem('loko_login_at', String(Date.now()));
-  _sessionWarned = false;
+  localStorage.removeItem('loko_login_at');
   applyRoleState();
   hideLoginScreen();
   startApp();
@@ -9975,10 +9954,8 @@ async function handleLoginSubmit(e) {
     document.addEventListener(evt, recordActivity, { capture: true, passive: true });
   });
   setInterval(checkSessionTick, 60 * 1000);
-  if (localStorage.getItem('loko_authed') === '1' && !localStorage.getItem('loko_login_at')) {
-    localStorage.setItem('loko_login_at', String(Date.now())); // session from before the 1-hour rule: start its clock now
-  }
-  const expiredByHour = localStorage.getItem('loko_authed') === '1' && adminSessionMsLeft() <= 0;
+  const expiredByIdle = localStorage.getItem('loko_authed') === '1' && !!Number(localStorage.getItem('loko_last_activity') || 0);
+  const idleMsgAtBoot = idleLogoutMsg(idleLimitMs());
   if (!isSessionExpired()) {
     localStorage.setItem('loko_last_activity', String(Date.now()));
     _lastActivityWrite = Date.now();
@@ -9991,7 +9968,7 @@ async function handleLoginSubmit(e) {
     localStorage.removeItem('loko_role');
     localStorage.removeItem('loko_user');
     localStorage.removeItem('loko_login_at');
-    let reason = expiredByHour ? ADMIN_SESSION_ENDED_MSG : '';
+    let reason = expiredByIdle ? idleMsgAtBoot : '';
     try { reason = sessionStorage.getItem('loko_logout_reason') || reason; sessionStorage.removeItem('loko_logout_reason'); } catch (e) { /* ignore */ }
     showLoginScreen(reason || undefined);
   }
