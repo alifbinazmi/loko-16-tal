@@ -1035,12 +1035,10 @@
     <span id="assetFlagPopupTitle"></span>
     <button type="button" class="btn btn-ghost" id="assetFlagPopupCloseBtn" style="padding:2px 8px;">&times;</button>
   </div>
-  <div class="field"><label>Status</label>
+  <div class="field"><label>Tonnage</label>
     <select id="assetFlagStatusSelect">
       <option value="">Full Tonnage</option>
-      <option value="notfit">Not Fit</option>
-      <option value="overhaul">Overdue Overhaul</option>
-      <option value="notfit_overhaul">Not Fit + Overdue Overhaul</option>
+      <option value="notfit">Not Full Tonnage</option>
     </select>
   </div>
   <div class="asset-flag-overhaul-row">
@@ -1386,6 +1384,23 @@ function parseOverhaulDate(s) {
   const y = m[3].length === 2 ? '20' + m[3] : m[3];
   const d = new Date(`${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}T00:00:00`);
   return isNaN(d) ? null : d;
+}
+/* Tonnage is the only thing picked on the asset pop-up: Full ('') or Not Full ('notfit').
+   Older records stored overhaul in the same field (overhaul / notfit_overhaul / note), so map them here. */
+function assetTonnageFlag(rec) {
+  const f = rec && rec.flag;
+  return (f === 'notfit' || f === 'notfit_overhaul') ? 'notfit' : '';
+}
+/* Next Overhaul accepts dd/mm/yyyy or a bare year (read as 31 Dec of that year). */
+function nextOverhaulDue(s) {
+  const d = parseOverhaulDate(s);
+  if (d) return d;
+  const m = /^(\d{4})$/.exec(String(s || '').trim());
+  return m ? new Date(`${m[1]}-12-31T00:00:00`) : null;
+}
+function isOverhaulOverdue(rec) {
+  const due = nextOverhaulDue(rec && rec.nextOverhaul);
+  return !!due && due < new Date(todayDateStr() + 'T00:00:00');
 }
 function recomputePeSchedule() {
   DATA.peSchedule = PE_SCHEDULE_DATA.map(r => {
@@ -6129,7 +6144,6 @@ function wireDailyStatusNav() {
   const copyStatusReportBtn = document.getElementById('dsCopyStatusReportBtn');
   if (copyStatusReportBtn) copyStatusReportBtn.addEventListener('click', openFleetStatusReportModal);
 }
-const FLEET_STATUS_FLAG_TAG = { '': 'FT', notfit: 'Not Fit', overhaul: '', notfit_overhaul: 'Not Fit' };
 // Scoped to the status report only: look back for this asset's most recent explicit
 // (non-blank) Daily Status entry at or before dateStr, ignoring any blank days in between.
 function mostRecentExplicitDailyEntry(asset, dateStr) {
@@ -6199,12 +6213,11 @@ function generateFleetStatusReport() {
     lines.push('', '', `${p} CLASS`, '');
     perClass[p].active.forEach(({ loco, bucket, status }, i) => {
       const rec = DATA.assetFlags[loco.asset];
-      const flag = rec ? (rec.flag === 'note' ? 'overhaul' : (rec.flag || '')) : '';
-      const tag = FLEET_STATUS_FLAG_TAG[flag];
-      const nextOverhaulDate = parseOverhaulDate(rec && rec.nextOverhaul);
+      const tag = assetTonnageFlag(rec) === 'notfit' ? '' : 'FT';
+      const nextOverhaulDate = nextOverhaulDue(rec && rec.nextOverhaul);
       const stillInOverhaulPeriod = nextOverhaulDate
         ? nextOverhaulDate >= new Date(todayDateStr() + 'T00:00:00')
-        : !!(rec && rec.lastOverhaul) && flag !== 'overhaul' && flag !== 'notfit_overhaul';
+        : !!(rec && rec.lastOverhaul);
       const checkbox = stillInOverhaulPeriod ? '☑️ ' : '';
       const available = bucket && bucket !== 'maintenance';
       const assetMark = markAssetForProject(loco.asset, project16talCompletedStatusFor(loco.asset, loco.class));
@@ -7860,17 +7873,20 @@ function kmReferenceTablePanelHtml() {
       <div class="row-count">Reference only &mdash; for looking up station-to-station distance when filling in Additional KM manually. Not used in the automatic Total KM formula.</div>
     </div>`;
 }
-/* Asset flag: a persistent (non-date) Not Fit / Notes marker on the asset number itself,
+/* Asset flag: a persistent (non-date) tonnage / overhaul / notes marker on the asset number itself,
    click-to-edit right on the daily grid. Inactive styling always wins since it's a stronger state. */
 function assetFlagStyleFor(asset, isCurrentlyInactive) {
   const flagRec = DATA.assetFlags[asset];
-  const flag = flagRec ? (flagRec.flag === 'note' ? 'overhaul' : flagRec.flag) : null;
+  const notFull = assetTonnageFlag(flagRec) === 'notfit';
+  const overdue = isOverhaulOverdue(flagRec);
   let style = '';
   if (isCurrentlyInactive) style = 'background-color:#8B0000;color:#FFFFFF;font-weight:700;';
-  else if (flag === 'notfit_overhaul') style = 'background-color:var(--orange-soft);color:var(--orange);font-weight:700;';
-  else if (flag === 'notfit') style = 'background-color:var(--red-soft);color:var(--red);font-weight:700;';
-  else if (flag === 'overhaul') style = 'background-color:var(--yellow-soft);color:var(--yellow);font-weight:700;';
+  else if (notFull && overdue) style = 'background-color:var(--orange-soft);color:var(--orange);font-weight:700;';
+  else if (notFull) style = 'background-color:var(--red-soft);color:var(--red);font-weight:700;';
+  else if (overdue) style = 'background-color:var(--yellow-soft);color:var(--yellow);font-weight:700;';
   const titleParts = [];
+  if (notFull) titleParts.push('Not Full Tonnage');
+  if (overdue) titleParts.push('Overhaul overdue');
   if (flagRec && flagRec.note) titleParts.push(flagRec.note);
   if (flagRec && flagRec.lastOverhaul) titleParts.push(`Last OH ${flagRec.lastOverhaul}`);
   if (flagRec && flagRec.nextOverhaul) titleParts.push(`Next OH ${flagRec.nextOverhaul}`);
@@ -7916,7 +7932,7 @@ function showAssetFlagPopup(asset, anchorEl) {
   const popup = document.getElementById('assetFlagPopup');
   popup.dataset.asset = asset;
   const existingFlag = DATA.assetFlags[asset];
-  const currentFlag = existingFlag ? (existingFlag.flag === 'note' ? 'overhaul' : (existingFlag.flag || '')) : '';
+  const currentFlag = assetTonnageFlag(existingFlag);
   document.getElementById('assetFlagStatusSelect').value = currentFlag;
   document.getElementById('assetFlagPopupTitle').textContent = `Asset ${asset}`;
   document.getElementById('assetFlagPopupNote').value = (DATA.assetFlags[asset] && DATA.assetFlags[asset].note) || '';
