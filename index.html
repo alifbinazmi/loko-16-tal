@@ -688,6 +688,25 @@
   .ds-drawer-status .code{font-size:18px;font-weight:800;}
   .ds-drawer-status .cat{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--c);}
   .ds-drawer-status .task{font-size:12.5px;color:var(--text-dim);margin-top:4px;white-space:pre-wrap;}
+  .ds-key-in{background:var(--panel-2);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;}
+  .ds-key-in .usw-sec-lbl{margin:0;}
+  .ds-key-row{display:flex;gap:8px;margin:0;}
+  .ds-key-row input{flex:1;min-width:0;font:inherit;font-size:14px;font-weight:700;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);}
+  .ds-key-row input::placeholder{font-weight:500;color:var(--text-faint);}
+  .ds-key-row input:focus{outline:2px solid var(--brand);outline-offset:0;border-color:transparent;}
+  .ds-key-row .btn{font-size:12px;padding:7px 14px;}
+  .ds-code-btns{display:flex;flex-wrap:wrap;gap:6px;}
+  .ds-code-btn{font-family:inherit;font-size:11.5px;font-weight:700;color:var(--text);background:color-mix(in srgb,var(--c) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--c) 45%,var(--border-soft));border-left:3px solid var(--c);border-radius:6px;padding:5px 9px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ds-code-btn:hover{background:color-mix(in srgb,var(--c) 26%,var(--bg));}
+  .ds-code-btn.cur{outline:2px solid var(--brand);outline-offset:1px;}
+  .ds-code-btn.same{flex-basis:100%;text-align:left;font-weight:600;}
+  .ds-code-btn.clear{color:var(--red);background:var(--bg);border-color:var(--border);border-left:1px solid var(--border);}
+  .ds-code-btn:disabled{opacity:.5;cursor:wait;}
+  .ds-autonext{font-size:12px;color:var(--text-dim);display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;}
+  .ds-drawer-nav{margin-left:auto;display:flex;gap:4px;}
+  .ds-drawer-nav button{border:none;background:var(--panel-2);color:var(--text);width:32px;height:32px;border-radius:8px;font-size:18px;line-height:1;cursor:pointer;}
+  .ds-drawer-nav button:disabled{opacity:.35;cursor:not-allowed;}
+  #dsDrawer .usw-drawer-close{margin-left:0;}
   input.daily-cell-input.ds-jump-flash{outline:3px solid var(--brand) !important;outline-offset:-1px;}
   details.ds-ref-details{margin-top:14px;}
   details.ds-ref-details > summary{cursor:pointer;list-style:none;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);padding:12px 14px;background:var(--glass-fill);border:1px solid var(--glass-border);border-radius:8px;}
@@ -8452,7 +8471,7 @@ function dsBoardHtml() {
     </div>
     <div class="ds-board-chips usw-chips">${chips}</div>
     ${sections || '<div class="ds-board-empty">No locomotives in this category.</div>'}
-    <div class="row-count">Each tile shows that day's duty code; a blank day carries the last entry forward ("since"). Click a tile for the month view, KM and tonnage / overhaul. Use Grid to type duty codes.</div>
+    <div class="row-count">Each tile shows that day's duty code; a blank day carries the last entry forward ("since"). Click a tile to key in its duty code, or to see the month view, KM and tonnage / overhaul.</div>
   </div>`;
 }
 function wireDsBoard() {
@@ -8472,7 +8491,7 @@ function wireDsBoard() {
     renderDailyStatus();
   }));
   document.querySelectorAll('.ds-tile').forEach(tile => {
-    const open = () => openDsDrawer(Number(tile.dataset.dsAsset));
+    const open = () => { _dsFocusKeyIn = true; openDsDrawer(Number(tile.dataset.dsAsset)); };
     tile.addEventListener('click', open);
     tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
@@ -8480,6 +8499,84 @@ function wireDsBoard() {
 function setDsLayout(layout) {
   dsLayout = layout === 'grid' ? 'grid' : 'board';
   try { localStorage.setItem('loko_ds_layout', dsLayout); } catch (e) { /* storage unavailable */ }
+}
+/* ---- keying in a duty code from the board's side panel ---- */
+let dsAutoNext = (() => { try { return localStorage.getItem('loko_ds_autonext') !== '0'; } catch (e) { return true; } })();
+let _dsFocusKeyIn = false;
+let _dsKeyInBusy = false;
+function dsBoardOrder() { // assets in the order the board shows them (class sections, then fleet order), filter applied
+  const dateStr = dsBoardDateResolved();
+  const groups = [];
+  DATA.locoPerf.forEach(l => {
+    const cls = l.class || 'Unclassified';
+    let g = groups.find(x => x.cls === cls);
+    if (!g) { g = { cls, list: [] }; groups.push(g); }
+    g.list.push(l);
+  });
+  const out = [];
+  groups.forEach(g => g.list.forEach(l => {
+    if (dsBoardFilter === 'all' || dsBoardEntry(l, dateStr).cat === dsBoardFilter) out.push(l.asset);
+  }));
+  return out;
+}
+function dsKeyInHtml(asset, dateStr, e) {
+  const explicit = (DATA.dailyStatus[`${asset}|${dateStr}`] || '').trim();
+  const prevDay = shiftDateStr(dateStr, -1);
+  const prev = effectiveStatusForReport(asset, prevDay);
+  const prevVal = (prev.value || '').trim();
+  const placeholder = !explicit && e.cat !== 'none' && e.status.value
+    ? `carried: ${e.status.value}${e.status.date && e.status.date !== dateStr ? ' since ' + dsShortDate(e.status.date) : ''}`
+    : 'Type a duty code…';
+  const options = collectDailyStatusOptions();
+  const btn = (v, label, extra) => `<button type="button" class="ds-code-btn cat-${classifyDailyValue(v) || 'none'}${extra || ''}" data-ds-code="${esc(v)}" title="${esc(v)}">${label}</button>`;
+  const sameBtn = prevVal && prevVal.toUpperCase() !== 'INACTIVE' && prevVal !== explicit
+    ? btn(prevVal, `Same as ${prev.date === prevDay ? 'yesterday' : dsShortDate(prev.date)}: <b>${esc(prevVal)}</b>`, ' same') : '';
+  const top = options.filter(v => v.toUpperCase() !== 'INACTIVE').slice(0, 12);
+  const clearBtn = explicit ? '<button type="button" class="ds-code-btn clear" data-ds-code="" data-ds-clear="1">Clear</button>' : '';
+  const dayLabel = new Date(dateStr + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return `<div class="ds-key-in">
+    <div class="usw-sec-lbl">Key in duty for ${esc(dayLabel)}</div>
+    <form class="ds-key-row" id="dsKeyInForm" autocomplete="off">
+      <input type="text" id="dsKeyInInput" list="dsKeyInOptions" value="${esc(explicit)}" placeholder="${esc(placeholder)}" aria-label="Duty code" enterkeyhint="done">
+      <button type="submit" class="btn btn-primary">Save</button>
+    </form>
+    <datalist id="dsKeyInOptions">${options.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+    <div class="ds-code-btns">${sameBtn}${top.map(v => btn(v, esc(v), v === explicit ? ' cur' : '')).join('')}${clearBtn}</div>
+    <label class="ds-autonext"><input type="checkbox" id="dsAutoNext"${dsAutoNext ? ' checked' : ''}> Go to next loco after saving</label>
+  </div>`;
+}
+async function dsKeyInSave(asset, dateStr, rawVal, isClear) {
+  if (_dsKeyInBusy) return;
+  _dsKeyInBusy = true;
+  const drawer = document.getElementById('dsDrawer');
+  if (drawer) drawer.querySelectorAll('.ds-key-in button').forEach(b => { b.disabled = true; });
+  try {
+    const order = dsBoardOrder(); // taken before saving: the new code may move this loco out of a filtered view
+    const idx = order.indexOf(asset);
+    const nextAsset = idx > -1 && idx < order.length - 1 ? order[idx + 1] : null;
+    const inp = document.createElement('input');
+    inp.dataset.asset = String(asset);
+    inp.dataset.date = dateStr;
+    inp.value = rawVal || '';
+    await saveDailyCellValue(inp); // same save as the grid: PE History / USW / L/E pop-ups, ETR clean-up, merge-safe write
+    if (inp.classList.contains('save-error')) {
+      if (drawer) drawer.querySelectorAll('.ds-key-in button').forEach(b => { b.disabled = false; });
+      return;
+    }
+    if (document.getElementById('modalBackdrop').classList.contains('open')) {
+      closeDsDrawer(); // the follow-up pop-up sits under the side panel otherwise
+      renderDailyStatus();
+      return;
+    }
+    if (dsDrawerAsset === asset && dsAutoNext && !isClear && inp.value) {
+      if (nextAsset != null) dsDrawerAsset = nextAsset;
+      else if (idx === order.length - 1) toast('Saved — that was the last loco on the board');
+    }
+    _dsFocusKeyIn = true;
+    renderDailyStatus();
+  } finally {
+    _dsKeyInBusy = false;
+  }
 }
 function ensureDsDrawer() {
   if (document.getElementById('dsDrawer')) return;
@@ -8528,12 +8625,20 @@ function openDsDrawer(asset) {
     DATA.etrPercent[asset] ? sec('Progress', esc(DATA.etrPercent[asset]) + '%') : '',
   ].join('') : '';
   const dayLabel = new Date(dateStr + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const order = dsBoardOrder();
+  const pos = order.indexOf(asset);
+  const prevAsset = pos > 0 ? order[pos - 1] : null;
+  const nextAsset = pos > -1 && pos < order.length - 1 ? order[pos + 1] : null;
   const drawer = document.getElementById('dsDrawer');
   drawer.innerHTML = `
     <div class="usw-drawer-head">
       <div>
         <h3>${esc(asset)}${notFull ? '' : ' <span class="ds-badge ft">FT</span>'}${overdue ? ' <span class="ds-badge oh">OH due</span>' : ''}</h3>
         <div class="sub">${esc(loco.class || '')} &middot; ${esc(dayLabel)}</div>
+      </div>
+      <div class="ds-drawer-nav">
+        <button type="button" id="dsDrawerPrev" aria-label="Previous loco" title="${prevAsset != null ? 'Previous: ' + esc(prevAsset) : ''}"${prevAsset == null ? ' disabled' : ''}>&lsaquo;</button>
+        <button type="button" id="dsDrawerNext" aria-label="Next loco" title="${nextAsset != null ? 'Next: ' + esc(nextAsset) : ''}"${nextAsset == null ? ' disabled' : ''}>&rsaquo;</button>
       </div>
       <button type="button" class="usw-drawer-close" id="dsDrawerClose" aria-label="Close">&times;</button>
     </div>
@@ -8544,6 +8649,7 @@ function openDsDrawer(asset) {
         ${taskLabel && taskLabel !== e.status.value ? `<div class="task">${esc(taskLabel)}</div>` : ''}
         ${e.cat === 'inactive' && rec && rec.note ? `<div class="task">${esc(rec.note)}</div>` : ''}
       </div>
+      ${isViewer() ? '' : dsKeyInHtml(asset, dateStr, e)}
       ${downKv ? `<div class="usw-kv">${downKv}</div>` : ''}
       <div>
         <div class="usw-sec-lbl">${esc(monthLabelLong(dailyStatusMonth))}</div>
@@ -8568,6 +8674,21 @@ function openDsDrawer(asset) {
       <button type="button" class="btn btn-primary" id="dsDrawerOpenGrid" style="font-size:12px;padding:7px 14px;">Open in grid</button>
     </div>`;
   document.getElementById('dsDrawerClose').addEventListener('click', closeDsDrawer);
+  const goTo = a => { if (a == null) return; _dsFocusKeyIn = true; openDsDrawer(a); };
+  document.getElementById('dsDrawerPrev').addEventListener('click', () => goTo(prevAsset));
+  document.getElementById('dsDrawerNext').addEventListener('click', () => goTo(nextAsset));
+  const keyForm = document.getElementById('dsKeyInForm');
+  if (keyForm) {
+    const keyInput = document.getElementById('dsKeyInInput');
+    keyForm.addEventListener('submit', ev => { ev.preventDefault(); dsKeyInSave(asset, dateStr, keyInput.value, !keyInput.value.trim()); });
+    drawer.querySelectorAll('[data-ds-code]').forEach(b => b.addEventListener('click', () => dsKeyInSave(asset, dateStr, b.dataset.dsCode, !!b.dataset.dsClear)));
+    document.getElementById('dsAutoNext').addEventListener('change', ev => {
+      dsAutoNext = ev.target.checked;
+      try { localStorage.setItem('loko_ds_autonext', dsAutoNext ? '1' : '0'); } catch (err) { /* storage unavailable */ }
+    });
+    if (_dsFocusKeyIn && window.innerWidth > 700) setTimeout(() => { keyInput.focus(); keyInput.select(); }, 0);
+  }
+  _dsFocusKeyIn = false;
   drawer.querySelectorAll('[data-ds-day]').forEach(btn => btn.addEventListener('click', () => {
     dsBoardDate = btn.dataset.dsDay;
     deploymentSelectedDate = dsBoardDate;
