@@ -974,6 +974,18 @@
     padding:8px 10px;font-size:12.5px;font-family:var(--sans);outline:none;
   }
   .field textarea{resize:vertical;min-height:60px;font-family:var(--sans);}
+  /* Fleet Status Report ETR rows: one shared grid so the titles sit over their boxes */
+  .etr-grid{display:grid;grid-template-columns:64px 110px minmax(0,1fr) 170px 60px;gap:8px;align-items:center;margin-bottom:6px;}
+  .etr-grid input{width:100%;min-width:0;box-sizing:border-box;}
+  .etr-head{font-size:11px;font-weight:600;color:var(--text-dim);margin-bottom:4px;}
+  .etr-head span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .etr-asset{font-family:var(--mono);font-weight:700;font-size:13px;}
+  @media (max-width:700px){
+    .etr-grid{grid-template-columns:40px minmax(0,.9fr) minmax(0,1.7fr) minmax(0,1.3fr) 34px;gap:4px;margin-bottom:4px;}
+    .etr-grid input{padding:6px 5px;font-size:12px;}
+    .etr-asset{font-size:11.5px;}
+    .etr-head{font-size:10px;}
+  }
   .field select{
     appearance:none;-webkit-appearance:none;-moz-appearance:none;
     background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" fill="none" stroke="%2348506A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');
@@ -9957,17 +9969,14 @@ function openFleetStatusReportModal() {
   const reportDate = latestAvailabilityInfo().date || todayDateStr();
   const downAssets = currentDownAssetsForReport(reportDate);
   const etrRowsHtml = downAssets.length
-    ? `<div style="display:flex;gap:8px;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">
-         <span style="min-width:60px;">Asset</span><span style="width:90px;">Depoh</span>
-         <span style="flex:1;min-width:140px;">Repair Status</span><span style="width:170px;">ETR</span><span style="width:60px;">%</span>
-       </div>` +
+    ? `<div class="etr-grid etr-head"><span>Asset</span><span>Depoh</span><span>Repair Status</span><span>ETR</span><span>%</span></div>` +
       downAssets.map(r => `
-        <div class="etr-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;">
-          <span style="min-width:60px;">${esc(r.asset)}</span>
-          <input type="text" class="etr-input" data-field="depoh" data-asset="${esc(r.asset)}" placeholder="Depoh" value="${esc(DATA.etrDepoh[r.asset] || '')}" style="width:90px;">
-          <input type="text" class="etr-input" data-field="status" data-asset="${esc(r.asset)}" placeholder="Repair status" value="${esc(DATA.etrRepairStatus[r.asset] || r.reason || '')}" style="flex:1;min-width:140px;">
-          <input type="text" class="etr-input" data-field="etr" data-asset="${esc(r.asset)}" placeholder="ETR date(s)" value="${esc(DATA.etrNotes[r.asset] || '')}" style="width:170px;">
-          <input type="text" class="etr-input" data-field="percent" data-asset="${esc(r.asset)}" placeholder="%" value="${esc(DATA.etrPercent[r.asset] || '')}" style="width:60px;">
+        <div class="etr-grid etr-row">
+          <span class="etr-asset">${esc(r.asset)}</span>
+          <input type="text" class="etr-input" data-field="depoh" data-asset="${esc(r.asset)}" placeholder="Depoh" value="${esc(DATA.etrDepoh[r.asset] || '')}" aria-label="${esc(r.asset)} depoh">
+          <input type="text" class="etr-input" data-field="status" data-asset="${esc(r.asset)}" placeholder="Repair status" value="${esc(DATA.etrRepairStatus[r.asset] || r.reason || '')}" aria-label="${esc(r.asset)} repair status">
+          <input type="text" class="etr-input" data-field="etr" data-asset="${esc(r.asset)}" placeholder="ETR date(s)" value="${esc(DATA.etrNotes[r.asset] || '')}" aria-label="${esc(r.asset)} ETR">
+          <input type="text" class="etr-input" data-field="percent" data-asset="${esc(r.asset)}" placeholder="%" value="${esc(DATA.etrPercent[r.asset] || '')}" aria-label="${esc(r.asset)} percent">
         </div>`).join('')
     : `<div class="dim">No assets currently under maintenance.</div>`;
   modal.innerHTML = `
