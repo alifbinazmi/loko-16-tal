@@ -6127,7 +6127,7 @@ function renderReliability(animate = true) {
     const mkbf = computeMkbfKm(m);
     const pass = mkbf !== null && mkbf >= MKBF_TARGET_KM;
     return `<tr>
-      <td class="dim">${monthLabel(m)}</td>
+      <td class="dim" style="white-space:nowrap">${monthLabel(m)}</td>
       <td class="num">${fmtKm(dailyStatusFleetKmForMonth(m))}</td>
       <td class="num">${failuresForMonth(m)}</td>
       <td class="num">${mkbf === null ? '&mdash;' : fmtKm(mkbf)}</td>
@@ -6139,7 +6139,7 @@ function renderReliability(animate = true) {
   const futureMonths = Array.from({ length: 12 }, (_, i) => `${appYear}-${String(i + 1).padStart(2, '0')}`)
     .filter(m => !rel.includes(m));
   const futureMonthRows = futureMonths.map(m => `<tr>
-    <td class="dim">${monthLabel(m)}</td>
+    <td class="dim" style="white-space:nowrap">${monthLabel(m)}</td>
     <td class="num dim">&mdash;</td>
     <td class="num dim">&mdash;</td>
     <td class="num dim">&mdash;</td>
