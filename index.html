@@ -9735,7 +9735,7 @@ function igDrawDatePill(ctx, d) {
   ctx.restore();
   igRound(ctx, x + 1, y + 1, w - 2, h - 2, 13); ctx.strokeStyle = 'rgba(120,80,0,.45)'; ctx.lineWidth = 2; ctx.stroke();
   igCalendarIcon(ctx, x + 22, y + 13, 40);
-  const dateText = `${d.dateLabelFull} (${d.timeLabel})`;
+  const dateText = `${d.dateLabelFull} (${d.timeLabel}H)`;
   const lx = x + 78, rx = x + w - 18;
   igText(ctx, dateText, (lx + rx) / 2, y + h / 2 + 1, igFitFont(ctx, dateText, 800, 36, rx - lx), '#1C1F27', 'center');
 }
@@ -9925,7 +9925,7 @@ async function openStatusInfographicModal() {
   const url = URL.createObjectURL(blob);
   preview.className = '';
   preview.innerHTML = `<img src="${url}" alt="Locomotive 16 TAL status infographic" style="width:100%;height:auto;border-radius:8px;display:block;">`;
-  document.getElementById('igNote').textContent = `As at ${d.dateLabelFull} (${d.timeLabel}) — latest Daily Status. Availability ${d.exclAvail}/${d.exclMax} (${d.pct.toFixed(2)}%). Remarks / ETR come from "Edit ETR / remarks".`;
+  document.getElementById('igNote').textContent = `As at ${d.dateLabelFull} (${d.timeLabel}H) — latest Daily Status. Availability ${d.exclAvail}/${d.exclMax} (${d.pct.toFixed(2)}%). Remarks / ETR come from "Edit ETR / remarks".`;
   const dl = document.getElementById('igDownloadBtn');
   dl.disabled = false;
   dl.addEventListener('click', () => {
