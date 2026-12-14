@@ -9687,25 +9687,6 @@ function igWrap(ctx, text, maxW) {
   });
   return out.length ? out : [''];
 }
-function igTrainIcon(ctx, cx, cy, s, color) { // simple front-view locomotive, s = height
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.strokeStyle = color;
-  const w = s * 0.86, x = cx - w / 2, y = cy - s / 2;
-  igRound(ctx, x, y + s * 0.08, w, s * 0.66, s * 0.14); ctx.fill();
-  ctx.fillRect(cx - s * 0.08, y - s * 0.02, s * 0.16, s * 0.12);
-  ctx.globalCompositeOperation = 'destination-out';
-  igRound(ctx, x + w * 0.14, y + s * 0.2, w * 0.72, s * 0.22, s * 0.05); ctx.fill();
-  ctx.beginPath(); ctx.arc(x + w * 0.24, y + s * 0.58, s * 0.06, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x + w * 0.76, y + s * 0.58, s * 0.06, 0, Math.PI * 2); ctx.fill();
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.lineWidth = Math.max(2, s * 0.07);
-  ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x + w * 0.22, y + s * 0.78); ctx.lineTo(x + w * 0.08, y + s * 0.98); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x + w * 0.78, y + s * 0.78); ctx.lineTo(x + w * 0.92, y + s * 0.98); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x - w * 0.02, y + s * 0.98); ctx.lineTo(x + w * 1.02, y + s * 0.98); ctx.stroke();
-  ctx.restore();
-}
 function igStatusIcon(ctx, cx, cy, r, ok) {
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -9754,10 +9735,9 @@ function igDrawDatePill(ctx, d) {
   ctx.restore();
   igRound(ctx, x + 1, y + 1, w - 2, h - 2, 13); ctx.strokeStyle = 'rgba(120,80,0,.45)'; ctx.lineWidth = 2; ctx.stroke();
   igCalendarIcon(ctx, x + 22, y + 13, 40);
-  igText(ctx, 'AS AT :', x + 82, y + h / 2 + 2, igFont(700, 24), '#2B2F3A');
-  ctx.font = igFont(700, 24);
-  const lx = x + 82 + ctx.measureText('AS AT :  ').width;
-  igText(ctx, `${d.dateLabelFull} (${d.timeLabel})`, lx, y + h / 2 + 1, igFitFont(ctx, `${d.dateLabelFull} (${d.timeLabel})`, 800, 32, x + w - 18 - lx), '#1C1F27');
+  const dateText = `${d.dateLabelFull} (${d.timeLabel})`;
+  const lx = x + 78, rx = x + w - 18;
+  igText(ctx, dateText, (lx + rx) / 2, y + h / 2 + 1, igFitFont(ctx, dateText, 800, 36, rx - lx), '#1C1F27', 'center');
 }
 function igCardHeader(ctx, x, y, w, h, c1, c2, r) {
   const g = ctx.createLinearGradient(0, y, 0, y + h);
@@ -9788,9 +9768,8 @@ function igDrawKpiPanel(ctx, d) {
   igCardHeader(ctx, x, cardY, w, 52, '#0B3F8F', '#1554B5', 10);
   igText(ctx, 'TOTAL 16-TAL', x + w / 2, cardY + 16, igFont(800, 16), '#FFFFFF', 'center');
   igText(ctx, 'EXCLUDE 19 CLASS', x + w / 2, cardY + 36, igFont(800, 16), '#FFFFFF', 'center');
-  igTrainIcon(ctx, x + w / 2, cardY + 82, 40, '#0B3F8F');
-  igText(ctx, `${d.exclAvail} / ${d.exclMax}`, x + w / 2, cardY + 134, igFont(800, 36), '#0B3F8F', 'center');
-  igText(ctx, `(Max - ${d.exclMax})`, x + w / 2, cardY + 163, igFont(600, 17), '#33415C', 'center');
+  igText(ctx, `${d.exclAvail} / ${d.exclMax}`, x + w / 2, cardY + 104, igFont(800, 44), '#0B3F8F', 'center');
+  igText(ctx, `(Max - ${d.exclMax})`, x + w / 2, cardY + 145, igFont(600, 18), '#33415C', 'center');
   // class availability
   x = 442; w = 514;
   igRound(ctx, x, cardY, w, cardH, 10); ctx.fillStyle = '#F4F8FE'; ctx.fill();
@@ -9823,8 +9802,7 @@ function igDrawClassColumn(ctx, d, p, x0, y0, colW, colH) {
   // header
   const hh = 58;
   igCardHeader(ctx, x0, y0, colW, hh, k.c, k.c2, 10);
-  igTrainIcon(ctx, x0 + 34, y0 + hh / 2, 32, '#FFFFFF');
-  igText(ctx, `${p} CLASS`, x0 + 62, y0 + hh / 2 + 1, igFont(800, 26), '#FFFFFF');
+  igText(ctx, `${p} CLASS`, x0 + 16, y0 + hh / 2 + 1, igFont(800, 26), '#FFFFFF');
   const bw = 104, bh = 44, bx = x0 + colW - bw - 10, by = y0 + (hh - bh) / 2;
   igRound(ctx, bx, by, bw, bh, 8); ctx.fillStyle = k.tint; ctx.fill();
   igText(ctx, `${st.available} / ${st.max}`, bx + bw / 2, by + 17, igFont(800, 21), '#1C1F27', 'center');
