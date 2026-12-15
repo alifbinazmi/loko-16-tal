@@ -1137,6 +1137,10 @@
       transform:translateX(-100%);transition:transform .28s cubic-bezier(.4,0,.2,1);overflow-y:auto;
     }
     body.mobile-nav-open .sidebar{transform:none;box-shadow:8px 0 30px rgba(0,0,0,.35);}
+    /* let the menu scroll down to the footer (save status, counts, Log out) instead of squashing it */
+    .sidebar{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+    .sidebar > *{flex-shrink:0;}
+    .sidebar-foot{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));}
     .mobile-nav-backdrop{
       display:block;position:fixed;inset:0;z-index:390;background:rgba(0,0,0,.45);
       opacity:0;pointer-events:none;transition:opacity .25s ease;
