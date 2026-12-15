@@ -275,6 +275,19 @@
   }
   .theme-toggle-btn:hover{background:rgba(255,255,255,.22);}
   .theme-toggle-btn svg{width:17px;height:17px;}
+  /* Refresh button: only in the installed home-screen app (no browser reload button there) */
+  .theme-toggle-btn.app-refresh-btn{display:none;}
+  body.is-standalone .theme-toggle-btn.app-refresh-btn{display:inline-flex;}
+  @media (display-mode: standalone){ .theme-toggle-btn.app-refresh-btn{display:inline-flex;} }
+  .app-refresh-btn svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+  .app-refresh-btn.spin svg{animation:saveSpin .7s linear infinite;}
+  .app-update-bar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:400;display:flex;align-items:center;gap:4px;background:var(--brand);color:#fff;border-radius:999px;box-shadow:0 10px 28px rgba(0,0,0,.28);padding:4px 4px 4px 6px;max-width:calc(100% - 24px);animation:appUpdIn .3s ease both;}
+  .app-update-bar button{all:unset;cursor:pointer;color:#fff;font:inherit;}
+  .app-update-bar .go{font-size:13.5px;font-weight:700;padding:9px 12px;display:flex;align-items:center;gap:8px;white-space:nowrap;}
+  .app-update-bar .go svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;}
+  .app-update-bar .x{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;background:rgba(255,255,255,.18);}
+  @keyframes appUpdIn{from{opacity:0;transform:translate(-50%,16px);}to{opacity:1;transform:translate(-50%,0);}}
+  @media (prefers-reduced-motion:reduce){ .app-update-bar,.app-refresh-btn.spin svg{animation:none;} }
   .year-toggle-track{
     position:relative;display:flex;height:38px;flex-shrink:0;
     background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);
@@ -1317,6 +1330,7 @@
       <button type="button" class="year-toggle-option" data-year="2027">2027</button>
       <button type="button" class="year-toggle-option" data-year="2026">2026</button>
     </div>
+    <button type="button" class="theme-toggle-btn app-refresh-btn" id="appRefreshBtn" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
     <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Toggle dark mode"></button>
     <div class="topbar-clock" id="topbarClock">
       <span class="topbar-clock-date" id="tbDate">&nbsp;</span>
@@ -10729,6 +10743,8 @@ async function startApp() {
   const initAccentEl = document.getElementById('topbarTitleAccent');
   if (initAccentEl) initAccentEl.style.background = `linear-gradient(90deg, ${initColors[0]}, ${initColors[1]})`;
   renderContent(true);
+  resumeViewAfterReload();
+  startAppUpdateChecks();
   if (!isViewer() && !currentUsername()) toast('Log out and log in once to turn on save priority for your account');
   document.getElementById('content').addEventListener('blur', () => {
     if (pendingRealtimeRefresh) { pendingRealtimeRefresh = false; renderContentPreservingScroll(); }
@@ -10811,12 +10827,68 @@ async function handleLoginSubmit(e) {
   hideLoginScreen();
   startApp();
 }
+/* ---- Refresh + new-version alert (the installed phone app has no browser reload button) ---- */
+const APP_REFRESH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+function appReload() {
+  if (pendingSaveCount > 0) { toast('Still saving — try again in a moment', true); return false; }
+  try { sessionStorage.setItem('loko_resume_view', currentView); } catch (e) { /* storage unavailable */ }
+  const btn = document.getElementById('appRefreshBtn');
+  if (btn) btn.classList.add('spin');
+  location.reload();
+  return true;
+}
+function resumeViewAfterReload() {
+  let v = null;
+  try { v = sessionStorage.getItem('loko_resume_view'); sessionStorage.removeItem('loko_resume_view'); } catch (e) { return; }
+  if (!v || v === currentView || !NAV.some(n => n.id === v)) return;
+  if (isLimitedViewer() && !LIMITED_VIEWER_NAV_IDS.includes(v)) return;
+  setView(v);
+}
+let _appVersionTag = null;
+let _appUpdateTimer = null;
+async function checkForAppUpdate() {
+  if (location.protocol !== 'https:' || document.visibilityState !== 'visible') return;
+  try {
+    const res = await fetch(location.pathname || '/', { method: 'HEAD', cache: 'no-store' });
+    if (!res.ok) return;
+    const tag = res.headers.get('etag') || res.headers.get('last-modified');
+    if (!tag) return;
+    if (_appVersionTag == null) { _appVersionTag = tag; return; }
+    if (tag !== _appVersionTag) showAppUpdateBar(tag);
+  } catch (e) { /* offline — try again later */ }
+}
+function showAppUpdateBar(tag) {
+  let bar = document.getElementById('appUpdateBar');
+  if (bar) { bar.dataset.tag = tag; return; }
+  try { if (sessionStorage.getItem('loko_update_dismissed') === tag) return; } catch (e) { /* storage unavailable */ }
+  bar = document.createElement('div');
+  bar.id = 'appUpdateBar';
+  bar.className = 'app-update-bar';
+  bar.dataset.tag = tag;
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `<button type="button" class="go">${APP_REFRESH_SVG}New version available — Tap to refresh</button><button type="button" class="x" aria-label="Hide">&times;</button>`;
+  bar.querySelector('.go').addEventListener('click', appReload);
+  bar.querySelector('.x').addEventListener('click', () => {
+    try { sessionStorage.setItem('loko_update_dismissed', bar.dataset.tag); } catch (e) { /* ignore */ }
+    bar.remove();
+  });
+  document.body.appendChild(bar);
+}
+function startAppUpdateChecks() {
+  if (_appUpdateTimer) return;
+  setTimeout(checkForAppUpdate, 5000);
+  _appUpdateTimer = setInterval(checkForAppUpdate, 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForAppUpdate(); });
+}
 (async function boot() {
   let savedTheme = 'light';
   try { savedTheme = localStorage.getItem('loko_theme') || 'light'; } catch (e) {}
   applyTheme(savedTheme);
   const themeToggleBtn = document.getElementById('themeToggleBtn');
   if (themeToggleBtn) themeToggleBtn.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+  if (window.navigator.standalone === true) document.body.classList.add('is-standalone'); // older iOS home-screen apps
+  const appRefreshBtn = document.getElementById('appRefreshBtn');
+  if (appRefreshBtn) appRefreshBtn.addEventListener('click', appReload);
   let savedSidebarCollapsed = false;
   try { savedSidebarCollapsed = localStorage.getItem('loko_sidebar_collapsed') === '1'; } catch (e) {}
   applySidebarCollapsed(savedSidebarCollapsed);
