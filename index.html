@@ -1071,14 +1071,15 @@
   .login-card .btn{width:100%;justify-content:center;margin-top:4px;}
   .login-error{color:var(--red);font-size:12px;background:var(--red-soft);border-radius:5px;padding:8px 10px;}
 
-  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;}
-  .field{display:flex;flex-direction:column;gap:5px;}
+  .form-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 14px;}
+  .field{display:flex;flex-direction:column;gap:5px;min-width:0;}
   .field.full{grid-column:1/-1;}
   .field label{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-dim);}
   .field input, .field select, .field textarea{
     background:var(--panel-2);border:1px solid var(--border);border-radius:5px;color:var(--text);
     padding:8px 10px;font-size:12.5px;font-family:var(--sans);outline:none;
   }
+  .field input, .field select, .field textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box;}
   .field textarea{resize:vertical;min-height:60px;font-family:var(--sans);}
   /* Fleet Status Report ETR rows: one shared grid so the titles sit over their boxes */
   .etr-grid{display:grid;grid-template-columns:64px 110px minmax(0,1fr) 170px 60px;gap:8px;align-items:center;margin-bottom:6px;}
@@ -1096,6 +1097,18 @@
     appearance:none;-webkit-appearance:none;-moz-appearance:none;
     background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" fill="none" stroke="%2348506A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');
     background-repeat:no-repeat;background-position:right 10px center;padding-right:28px;
+  }
+  /* Phones: pop-up forms fit the screen — no sideways scrolling */
+  @media (max-width:700px){
+    .modal-backdrop{padding:4vh 10px 24px 10px;}
+    .modal-head,.modal-body,.modal-foot{padding-left:14px;padding-right:14px;}
+    .form-grid{gap:10px;}
+    .modal-foot{flex-wrap:wrap;}
+    .modal-foot .btn{flex:1 1 calc(50% - 5px);min-width:0;justify-content:center;}
+    /* 16px text stops iPhone Safari zooming in when a box is tapped */
+    .modal-backdrop .modal input,.modal-backdrop .modal select,.modal-backdrop .modal textarea{font-size:16px;}
+    .modal-backdrop .modal .etr-grid input{padding:6px 4px;}
+    #fleetStatusReportText{font-size:16px !important;white-space:pre-wrap !important;min-height:300px !important;} /* wraps on screen only — Copy sends the text unchanged */
   }
   .field input[type=number]::-webkit-inner-spin-button,
   .field input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
