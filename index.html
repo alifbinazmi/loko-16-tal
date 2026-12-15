@@ -8563,6 +8563,8 @@ const DS_CATS = [
   ['maintenance', 'PE / Maintenance'], ['inactive', 'Inactive'], ['none', 'No entry'],
 ];
 const DS_CAT_LABEL = Object.fromEntries(DS_CATS);
+// Loco picture in the Board side panel, per class (reuses the page-title icons).
+const DS_CLASS_PIC = { '19 Class': 'reliability', '23 Class': 'dailyStatus', '24 Class': 'project16tal', '25 Class': 'dashboard' };
 function dsBoardDateResolved() {
   if (dsBoardDate && dsBoardDate.startsWith(dailyStatusMonth + '-')) return dsBoardDate;
   const today = todayDateStr();
@@ -8963,8 +8965,9 @@ function openDsDrawer(asset) {
   const pos = order.indexOf(asset);
   const prevAsset = pos > 0 ? order[pos - 1] : null;
   const nextAsset = pos > -1 && pos < order.length - 1 ? order[pos + 1] : null;
+  const picKey = DS_CLASS_PIC[loco.class];
   const logoEl = document.querySelector('.brand-logo');
-  const logoSrc = logoEl ? logoEl.getAttribute('src') : '';
+  const logoSrc = (picKey && NAV_LOGOS[picKey]) || (logoEl ? logoEl.getAttribute('src') : '');
 
   // status streak
   const streak = dsStatusStreak(asset, dateStr, e.cat);
