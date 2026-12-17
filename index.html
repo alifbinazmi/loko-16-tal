@@ -8155,6 +8155,7 @@ function classifyDailyValue(raw) {
   if (u === 'INACTIVE') return 'inactive';
   if (u === 'FAILED' || u.includes('REPAIR') || u.includes('REPAINT') || /\bOH\b/.test(u) || /^PE\s?\d/.test(u) || u === 'PE') return 'maintenance';
   if (INTERCITY_CODES.some(c => u === c || u.startsWith(c))) return 'intercity';
+  if (/^\d+\s*\/\s*\d+/.test(u)) return 'intercity'; // any train task "NN/NN" (e.g. 53/58, 8030/8033)
   if (KARGO_CODES.some(c => u === c || u.startsWith(c))) return 'kargo';
   if (DEPARTMENTAL_CODES.some(c => u === c || u.startsWith(c))) return 'departmental';
   return 'others';
