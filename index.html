@@ -136,8 +136,6 @@
   .sidebar.collapsed #saveNowBtn{display:flex;width:auto;padding:9px;margin-left:auto;margin-right:auto;}
   .sidebar.collapsed #saveNowBtn .btn-label{display:none;}
   .sidebar.collapsed #saveNowBtn .btn-icon{display:inline-flex;}
-  .sidebar.collapsed #saveNowBtn.saving .btn-icon svg{display:none;}
-  .sidebar.collapsed #saveNowBtn.saving .btn-icon::after{content:'';display:block;width:14px;height:14px;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:saveSpin .7s linear infinite;}
   .sidebar.collapsed .sidebar-stat-grid{grid-template-columns:1fr;}
   .sidebar.collapsed .sidebar-stats{margin-top:6px;}
   .sidebar.collapsed .sidebar-stat-grid{gap:4px;}
@@ -237,9 +235,10 @@
   .sync-checkbox.saving { background: transparent; border-color: var(--red); animation: saveIndicatorPulse 1s ease-in-out infinite; }
   .sync-checkbox.error { background: var(--amber); border-color: var(--amber); color: #1A1400; }
   #saveNowBtn{width:100%;justify-content:center;margin-top:8px;font-size:11px;}
-  #saveNowBtn .btn-icon{display:none;}
+  #saveNowBtn .btn-icon, #logoutBtn .btn-icon{display:inline-flex;}
+  #saveNowBtn.saving .btn-icon svg{display:none;}
+  #saveNowBtn.saving .btn-icon::after{content:'';display:block;width:14px;height:14px;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:saveSpin .7s linear infinite;}
   #logoutBtn{width:100%;justify-content:center;margin-top:10px;font-size:11px;}
-  #logoutBtn .btn-icon{display:none;}
   #logoutBtn .btn-icon svg{width:14px;height:14px;}
 
   /* ---------- Main ---------- */
