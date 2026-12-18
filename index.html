@@ -139,13 +139,26 @@
   .sidebar.collapsed #saveNowBtn.saving .btn-icon svg{display:none;}
   .sidebar.collapsed #saveNowBtn.saving .btn-icon::after{content:'';display:block;width:14px;height:14px;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:saveSpin .7s linear infinite;}
   .sidebar.collapsed .sidebar-stat-grid{grid-template-columns:1fr;}
-  .sidebar.collapsed .sidebar-stat-tile{align-items:center;padding:6px 2px;}
-  .sidebar.collapsed .sidebar-stat-tile .top-row{flex-direction:column;gap:2px;}
+  .sidebar.collapsed .sidebar-stats{margin-top:6px;}
+  .sidebar.collapsed .sidebar-stat-grid{gap:4px;}
+  .sidebar.collapsed .sidebar-stat-tile{align-items:center;padding:4px 2px;}
+  .sidebar.collapsed .sidebar-stat-tile .top-row{flex-direction:row;gap:3px;justify-content:center;}
+  .sidebar.collapsed .sidebar-stat-tile .top-row svg{width:10px;height:10px;}
+  .sidebar.collapsed .sidebar-stat-tile b{font-size:12.5px;}
+  .sidebar.collapsed .sidebar-sync-tile{display:none;}
   .sidebar.collapsed .sidebar-stat-tile .lbl{display:none;}
   .sidebar.collapsed #tbSyncLabel{display:none;}
-  .sidebar.collapsed #logoutBtn,
   .sidebar.collapsed #viewerModeBadge{display:none;}
+  .sidebar.collapsed .nav{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
+  .sidebar.collapsed .nav::-webkit-scrollbar{display:none;}
+  .sidebar.collapsed .sidebar-foot{flex-shrink:0;}
+  .sidebar.collapsed #logoutBtn{display:flex;width:auto;padding:9px;margin:8px auto 0 auto;}
+  .sidebar.collapsed #logoutBtn .btn-label{display:none;}
+  .sidebar.collapsed #logoutBtn .btn-icon{display:inline-flex;}
   .sidebar.collapsed .sidebar-collapse-btn svg{transform:rotate(180deg);}
+  }
+  @media (min-width:701px) and (max-height:820px){
+    .sidebar.collapsed .nav-item{padding-top:6px;padding-bottom:6px;}
   }
   .sidebar-collapse-btn{
     all:unset;position:absolute;top:18px;right:-12px;width:24px;height:24px;border-radius:50%;
@@ -225,6 +238,9 @@
   .sync-checkbox.error { background: var(--amber); border-color: var(--amber); color: #1A1400; }
   #saveNowBtn{width:100%;justify-content:center;margin-top:8px;font-size:11px;}
   #saveNowBtn .btn-icon{display:none;}
+  #logoutBtn{width:100%;justify-content:center;margin-top:10px;font-size:11px;}
+  #logoutBtn .btn-icon{display:none;}
+  #logoutBtn .btn-icon svg{width:14px;height:14px;}
 
   /* ---------- Main ---------- */
   .main{flex:1;min-width:0;display:flex;flex-direction:column;}
@@ -1325,7 +1341,7 @@
     </div>
     <button type="button" class="btn btn-ghost" id="saveNowBtn" title="Force-save everything to the cloud right now"><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span><span class="btn-label">Save Now</span></button>
     <div class="sidebar-stats" id="sidebarStats"></div>
-    <button type="button" class="btn btn-ghost" id="logoutBtn" style="width:100%;justify-content:center;margin-top:10px;font-size:11px;">Log out</button>    <div id="viewerModeBadge" class="dim" style="display:none;text-align:center;margin-top:8px;font-size:10.5px;">View only</div>
+    <button type="button" class="btn btn-ghost" id="logoutBtn" title="Log out"><span class="btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span><span class="btn-label">Log out</span></button>    <div id="viewerModeBadge" class="dim" style="display:none;text-align:center;margin-top:8px;font-size:10.5px;">View only</div>
   </div>
 </aside>
 <div class="mobile-nav-backdrop" id="mobileNavBackdrop"></div>
@@ -3062,19 +3078,19 @@ function renderSidebarStats() {
   const dep = deploymentMaintenanceCounts();
   el.innerHTML = `
     <div class="sidebar-stat-grid">
-      <div class="sidebar-stat-tile" title="From Total Availability table, synced to today's date">
+      <div class="sidebar-stat-tile" title="Available — From Total Availability table, synced to today's date">
         <div class="top-row">${ICONS.gauge}<b>${avail.total}</b></div><span class="lbl">Available</span>
       </div>
-      <div class="sidebar-stat-tile" title="From Daily Fleet Deployment Summary, today (Failed + Repair)">
+      <div class="sidebar-stat-tile" title="Maintenance — From Daily Fleet Deployment Summary, today (Failed + Repair)">
         <div class="top-row">${ICONS.failure}<b>${dep.failed}</b></div><span class="lbl">Maintenance</span>
       </div>
-      <div class="sidebar-stat-tile" title="From Daily Fleet Deployment Summary, today">
+      <div class="sidebar-stat-tile" title="PE — From Daily Fleet Deployment Summary, today">
         <div class="top-row">${ICONS.masterplan}<b>${dep.pe}</b></div><span class="lbl">PE</span>
       </div>
-      <div class="sidebar-stat-tile" title="From Daily Fleet Deployment Summary, today">
+      <div class="sidebar-stat-tile" title="Overhaul — From Daily Fleet Deployment Summary, today">
         <div class="top-row">${ICONS.gear}<b>${dep.overhaul}</b></div><span class="lbl">Overhaul</span>
       </div>
-      <div class="sidebar-stat-tile" title="From Daily Fleet Deployment Summary, today">
+      <div class="sidebar-stat-tile" title="Inactive — From Daily Fleet Deployment Summary, today">
         <div class="top-row">${ICONS.pause}<b>${dep.inactive}</b></div><span class="lbl">Inactive</span>
       </div>
       <div class="sidebar-stat-tile sidebar-sync-tile" title="Cloud sync status">
