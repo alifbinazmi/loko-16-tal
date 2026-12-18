@@ -311,6 +311,7 @@
   .sidebar-stat-tile .top-row svg{width:12px;height:12px;flex-shrink:0;color:var(--text-faint);}
   .sidebar-stat-tile b{font-family:var(--mono);font-weight:800;font-size:14px;letter-spacing:-.02em;color:var(--text);}
   .sidebar-stat-tile .lbl{font-family:var(--mono);font-size:8.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint);white-space:normal;line-height:1.25;word-break:break-word;}
+  .sidebar-sync-tile{flex-direction:row;align-items:center;justify-content:center;gap:6px;}
 
 
 
@@ -3076,8 +3077,10 @@ function renderSidebarStats() {
       <div class="sidebar-stat-tile" title="From Daily Fleet Deployment Summary, today">
         <div class="top-row">${ICONS.pause}<b>${dep.inactive}</b></div><span class="lbl">Inactive</span>
       </div>
+      <div class="sidebar-stat-tile sidebar-sync-tile" title="Cloud sync status">
+        <span class="tb-dot" id="tbSyncDot"></span><span class="lbl" id="tbSyncLabel">SYNCED</span>
+      </div>
     </div>
-    <div class="tb-chip" style="width:100%;"><span class="tb-dot" id="tbSyncDot"></span><span id="tbSyncLabel">SYNCED</span></div>
   `;
   updateSaveIndicator();
 }
