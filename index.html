@@ -1046,6 +1046,53 @@
   .modal-close:hover{color:var(--text);background:var(--panel-2);}
   .modal-body{padding:18px 20px;max-height:60vh;overflow:auto;}
   .modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid var(--border-soft);}
+  /* ---------- Export pop-ups (Convert to Slide / Status Infographic) ---------- */
+  .modal-head h2.mh-has-icon::before{display:none;}
+  .modal-head h2.mh-has-icon{gap:11px;}
+  .mh-ico{flex:0 0 auto;width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;color:var(--brand);background:rgba(255,158,158,.14);border:1px solid rgba(255,158,158,.32);}
+  .mh-ico svg{width:17px;height:17px;}
+  .mh-text{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .mh-sub{font-size:11.5px;font-weight:500;color:var(--text-faint);}
+  .modal .btn .btn-icon{display:inline-flex;}
+  .modal .btn .btn-icon svg{width:14px;height:14px;}
+  .modal-progress{height:3px;overflow:hidden;position:relative;background:transparent;}
+  .modal-progress.on{background:rgba(255,255,255,.08);}
+  .modal-progress.on::after{content:'';position:absolute;top:0;bottom:0;left:-40%;width:40%;background:var(--brand);border-radius:2px;animation:mProg 1.1s ease-in-out infinite;}
+  @keyframes mProg{to{left:100%;}}
+  .btn.is-busy .btn-icon svg{display:none;}
+  .btn.is-busy .btn-icon::after{content:'';display:block;width:14px;height:14px;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:saveSpin .7s linear infinite;}
+  .ps-sec{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);margin:0 0 8px;}
+  .ps-hint{margin:0 0 10px;font-size:12px;color:var(--text-dim);line-height:1.45;}
+  .ps-months{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:8px;}
+  .ps-month-chip{position:relative;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--border-soft);border-radius:8px;padding:9px 6px;text-align:center;transition:background .15s,border-color .15s,transform .1s;}
+  .ps-month-chip:hover:not(:disabled){background:rgba(255,255,255,.12);}
+  .ps-month-chip:active:not(:disabled){transform:scale(.97);}
+  .ps-month-chip.sel{background:#B02020;border-color:#E5484D;color:#fff;box-shadow:0 0 0 2px rgba(229,72,77,.25);}
+  .ps-month-chip:disabled{opacity:.55;cursor:default;}
+  .ps-month-chip .ps-latest{position:absolute;top:-7px;right:6px;font-size:8.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;background:#F2E058;color:#3A3000;border-radius:4px;padding:1px 4px;line-height:1.3;}
+  .ps-warn{font-size:11.5px;color:#F2E058;margin:2px 0 4px;}
+  .ps-list{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;}
+  .ps-list li{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);min-width:0;padding:5px 0;border-bottom:1px dashed var(--border-soft);}
+  .ps-list .ps-n{flex:0 0 auto;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;background:rgba(255,255,255,.1);color:var(--text-dim);}
+  .ps-list .ps-t{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ps-list .ps-pill{flex:0 0 auto;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--text-faint);}
+  .ps-list .ps-pill.m{background:rgba(229,72,77,.22);color:#FFD0D0;}
+  .modal-body.ig-body{max-height:none;}
+  .ig-frame{width:min(100%, calc((100vh - 300px) * 1.5));min-width:min(100%, 320px);margin:0 auto;position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--border-soft);background:rgba(255,255,255,.04);aspect-ratio:1536/1024;}
+  .ig-frame img{width:100%;height:100%;display:block;object-fit:contain;animation:fadeIn .25s ease;}
+  .ig-frame.loading{background:linear-gradient(100deg,rgba(255,255,255,.04) 30%,rgba(255,255,255,.12) 50%,rgba(255,255,255,.04) 70%);background-size:300% 100%;animation:igShimmer 1.3s linear infinite;}
+  .ig-frame .ig-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--text-dim);text-align:center;padding:12px;}
+  @keyframes igShimmer{from{background-position:100% 0;}to{background-position:-200% 0;}}
+  .ig-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px;}
+  .ig-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--text-dim);background:rgba(255,255,255,.07);border:1px solid var(--border-soft);border-radius:999px;padding:4px 10px;}
+  .ig-chip b{color:var(--text);}
+  .ig-chip .dot{width:7px;height:7px;border-radius:50%;background:#30A46C;}
+  .modal-foot .foot-spacer{flex:1 1 auto;}
+  @media (max-width:700px){
+    .ps-months{grid-template-columns:repeat(3,minmax(0,1fr));}
+    .ps-list{grid-template-columns:1fr;}
+    .modal-foot .foot-spacer{display:none;}
+  }
 
   /* ---------- Viewer role: hide/disable every edit affordance ---------- */
   body.viewer-mode #newReportBtn,
@@ -1449,6 +1496,10 @@ const ICONS = {
   chevronLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
   save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
+  slides: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20"/><path d="M3 3v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V3"/><path d="M7 21l5-5 5 5"/><path d="M8 12V9"/><path d="M12 12V6"/><path d="M16 12v-2"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
 };
 let _sidebarCollapseRedrawTimer = null;
 function applySidebarCollapsed(collapsed) {
@@ -9289,41 +9340,66 @@ function renderDailyStatus() {
    PERFORMANCE SLIDESHOW EXPORT — builds a management-report .pptx
    from live dashboard data (light theme, matches the boss's reference deck)
    ============================================================ */
+const PERF_SLIDE_LIST = [
+  ['Cover', false], ['At a Glance', true], ['Reliability (MKBF)', false], ['Availability', true], ['Periodic Examination (PE)', false],
+  ['Unscheduled Reports', true], ['Sub-system Failures', false], ['4M Root Cause', false], ['Failure Analysis', false], ['Summary & Next Steps', false],
+];
 function openPerformanceSlidesModal() {
   const modalRange = reportingRange();
+  const caveat = partialMonthCaveat(modalRange);
+  let chosenMonth = modalRange.latestMonth;
   const modal = document.getElementById('modal');
   modal.innerHTML = `
     <div class="modal-head">
-      <h2>Convert to Slide</h2>
-      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
+      <h2 class="mh-has-icon"><span class="mh-ico">${ICONS.slides}</span><span class="mh-text">Convert to Slide<span class="mh-sub">PowerPoint · ${PERF_SLIDE_LIST.length} slides · 16:9 · ${esc(modalRange.rangeLabel)}</span></span></h2>
+      <button class="modal-close" id="modalCloseBtn" aria-label="Close">${ICONS.close}</button>
     </div>
+    <div class="modal-progress" id="perfSlideProgress"></div>
     <div class="modal-body">
-      <p class="dim" style="margin:0 0 14px;font-size:12.5px;">Pick the month shown on the "At a Glance" KPI tiles and the Unscheduled Reports breakdown. Every other slide still covers the full ${esc(modalRange.rangeLabel)} range.</p>
-      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-dim);">
-        Report month
-        <select id="perfSlideMonthSelect" style="background:var(--panel-2);border:1px solid var(--border-soft);border-radius:6px;padding:6px 10px;font-size:12px;color:var(--text);">
-          ${modalRange.months.map(m => `<option value="${esc(m)}"${m === modalRange.latestMonth ? ' selected' : ''}>${esc(monthLabelLong(m))}</option>`).join('')}
-        </select>
-      </label>
+      <div class="ps-sec">Report month</div>
+      <p class="ps-hint">Used for the slides marked with a month below. Every other slide covers the full ${esc(modalRange.rangeLabel)} range.</p>
+      <div class="ps-months" id="perfSlideMonths" role="radiogroup" aria-label="Report month">
+        ${modalRange.months.map(m => `<button type="button" class="ps-month-chip${m === chosenMonth ? ' sel' : ''}" role="radio" aria-checked="${m === chosenMonth}" data-month="${esc(m)}" title="${esc(monthLabelLong(m))}">${esc(monthAbbrev(m))}${m === modalRange.latestMonth ? '<span class="ps-latest">Latest</span>' : ''}</button>`).join('')}
+      </div>
+      ${caveat ? `<div class="ps-warn">⚠ ${esc(caveat)}</div>` : ''}
+      <div class="ps-sec" style="margin-top:16px;">What's inside</div>
+      <ol class="ps-list" id="perfSlideList">
+        ${PERF_SLIDE_LIST.map(([t, usesMonth], i) => `<li><span class="ps-n">${i + 1}</span><span class="ps-t">${esc(t)}</span>${i === 0 ? '' : `<span class="ps-pill${usesMonth ? ' m' : ''}">${usesMonth ? esc(monthAbbrev(chosenMonth)) : esc(modalRange.rangeLabelShort)}</span>`}</li>`).join('')}
+      </ol>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="modalCancelBtn">Cancel</button>
-      <button class="btn btn-primary" id="exportSlidesBtn">Export to PowerPoint</button>
+      <button class="btn btn-primary" id="exportSlidesBtn"><span class="btn-icon">${ICONS.download}</span><span class="btn-label">Export to PowerPoint</span></button>
     </div>
   `;
   document.getElementById('modalBackdrop').classList.add('open');
   document.getElementById('modalBackdrop').scrollTop = 0;
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
-  document.getElementById('exportSlidesBtn').addEventListener('click', () => {
-    const sel = document.getElementById('perfSlideMonthSelect');
-    exportPerformanceSlides(sel ? sel.value : modalRange.latestMonth);
+  document.getElementById('perfSlideMonths').addEventListener('click', e => {
+    const chip = e.target.closest('.ps-month-chip');
+    if (!chip || chip.disabled) return;
+    chosenMonth = chip.dataset.month;
+    document.querySelectorAll('#perfSlideMonths .ps-month-chip').forEach(c => {
+      const on = c === chip; c.classList.toggle('sel', on); c.setAttribute('aria-checked', String(on));
+    });
+    document.querySelectorAll('#perfSlideList .ps-pill.m').forEach(p => { p.textContent = monthAbbrev(chosenMonth); });
   });
+  document.getElementById('exportSlidesBtn').addEventListener('click', () => exportPerformanceSlides(chosenMonth));
 }
 async function exportPerformanceSlides(selectedMonth) {
   const btn = document.getElementById('exportSlidesBtn');
-  const originalLabel = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Preparing deck…'; }
+  const originalLabel = btn ? btn.innerHTML : '';
+  const setBusy = on => {
+    const prog = document.getElementById('perfSlideProgress');
+    if (prog) prog.classList.toggle('on', on);
+    document.querySelectorAll('#modalCancelBtn, #perfSlideMonths .ps-month-chip').forEach(el => { el.disabled = on; });
+    if (!btn) return;
+    btn.disabled = on; btn.classList.toggle('is-busy', on);
+    if (on) { const l = btn.querySelector('.btn-label'); if (l) l.textContent = 'Preparing deck…'; else btn.textContent = 'Preparing deck…'; }
+    else btn.innerHTML = originalLabel;
+  };
+  setBusy(true);
   try {
     await loadPptxGenJsLib();
     const pptx = new PptxGenJS();
@@ -9693,7 +9769,7 @@ async function exportPerformanceSlides(selectedMonth) {
     console.error(err);
     toast('Export failed — check the console.', true);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
+    setBusy(false);
   }
 }
 
@@ -10096,24 +10172,23 @@ async function openStatusInfographicModal() {
   modal.style.maxWidth = '980px';
   modal.innerHTML = `
     <div class="modal-head">
-      <h2>Status Infographic</h2>
-      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
+      <h2 class="mh-has-icon"><span class="mh-ico">${ICONS.image}</span><span class="mh-text">Status Infographic<span class="mh-sub" id="igSub">Preparing the latest Daily Status&hellip;</span></span></h2>
+      <button class="modal-close" id="modalCloseBtn" aria-label="Close">${ICONS.close}</button>
     </div>
-    <div class="modal-body">
-      <div id="igPreview" style="min-height:200px;display:flex;align-items:center;justify-content:center;" class="dim">Generating&hellip;</div>
-      <div id="igNote" class="dim" style="font-size:12px;margin-top:8px;"></div>
+    <div class="modal-body ig-body">
+      <div class="ig-frame loading" id="igPreview" aria-busy="true"><span class="ig-msg">Generating image&hellip;</span></div>
+      <div class="ig-chips" id="igNote"></div>
     </div>
     <div class="modal-foot" style="flex-wrap:wrap;">
-      <button class="btn btn-ghost" id="modalCancelBtn">Close</button>
-      <button class="btn btn-ghost" id="igEditEtrBtn">Edit ETR / remarks</button>
-      <button class="btn btn-ghost" id="igCopyBtn" hidden>Copy image</button>
-      <button class="btn btn-ghost" id="igDownloadBtn" disabled>Download PNG</button>
-      <button class="btn btn-primary" id="igShareBtn" hidden>Share</button>
+      <button class="btn btn-ghost" id="igEditEtrBtn"><span class="btn-icon">${ICONS.edit}</span><span class="btn-label">Edit ETR / remarks</span></button>
+      <span class="foot-spacer"></span>
+      <button class="btn btn-ghost" id="igCopyBtn" hidden><span class="btn-icon">${ICONS.copy}</span><span class="btn-label">Copy image</span></button>
+      <button class="btn btn-ghost" id="igShareBtn" hidden><span class="btn-icon">${ICONS.share}</span><span class="btn-label">Share</span></button>
+      <button class="btn btn-primary" id="igDownloadBtn" disabled><span class="btn-icon">${ICONS.download}</span><span class="btn-label">Download PNG</span></button>
     </div>`;
   document.getElementById('modalBackdrop').classList.add('open');
   document.getElementById('modalBackdrop').scrollTop = 0;
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
-  document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
   document.getElementById('igEditEtrBtn').addEventListener('click', () => { modal.style.maxWidth = ''; openFleetStatusReportModal(); });
   let d, blob;
   try {
@@ -10123,22 +10198,29 @@ async function openStatusInfographicModal() {
     if (!blob) throw new Error('no image');
   } catch (err) {
     const pv = document.getElementById('igPreview');
-    if (pv) pv.textContent = 'Could not create the image — please try again.';
+    if (pv) { pv.classList.remove('loading'); pv.removeAttribute('aria-busy'); pv.innerHTML = '<span class="ig-msg">Could not create the image — please close and try again.</span>'; }
     return;
   }
   const preview = document.getElementById('igPreview');
   if (!preview) return; // pop-up was closed or replaced meanwhile
   const fname = `LOKO16TAL_Status_${d.reportDate}_${d.timeLabel}.png`;
   const url = URL.createObjectURL(blob);
-  preview.className = '';
-  preview.innerHTML = `<img src="${url}" alt="Locomotive 16 TAL status infographic" style="width:100%;height:auto;border-radius:8px;display:block;">`;
-  document.getElementById('igNote').textContent = `As at ${d.dateLabelFull} (${d.timeLabel}H) — latest Daily Status. Availability ${d.exclAvail}/${d.exclMax} (${d.pct.toFixed(2)}%). Remarks / ETR come from "Edit ETR / remarks".`;
+  preview.classList.remove('loading');
+  preview.removeAttribute('aria-busy');
+  preview.innerHTML = `<img src="${url}" alt="Locomotive 16 TAL status infographic">`;
+  const sub = document.getElementById('igSub');
+  if (sub) sub.textContent = `As at ${d.dateLabelFull} (${d.timeLabel}H)`;
+  document.getElementById('igNote').innerHTML = `
+    <span class="ig-chip"><span class="dot"></span>Availability <b>${esc(String(d.exclAvail))}/${esc(String(d.exclMax))}</b> · <b>${d.pct.toFixed(2)}%</b></span>
+    <span class="ig-chip">Latest Daily Status</span>
+    <span class="ig-chip">Remarks / ETR from “Edit ETR / remarks”</span>`;
   const dl = document.getElementById('igDownloadBtn');
   dl.disabled = false;
   dl.addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = url; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
+    toast('Downloaded ' + fname);
   });
   if (navigator.clipboard && window.ClipboardItem) {
     const cp = document.getElementById('igCopyBtn');
