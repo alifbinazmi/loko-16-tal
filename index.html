@@ -1071,6 +1071,18 @@
   .ps-month-chip:disabled{opacity:.55;cursor:default;}
   .ps-month-chip .ps-latest{position:absolute;top:-7px;right:6px;font-size:8.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;background:#F2E058;color:#3A3000;border-radius:4px;padding:1px 4px;line-height:1.3;}
   .ps-warn{font-size:11.5px;color:#F2E058;margin:2px 0 4px;}
+  .ps-years{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;}
+  .ps-year-chip{cursor:pointer;font:inherit;min-width:92px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13.5px;font-weight:700;color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--border-soft);border-radius:8px;padding:8px 12px;transition:background .15s,border-color .15s,transform .1s;}
+  .ps-year-chip small{font-size:10px;font-weight:600;color:var(--text-faint);}
+  .ps-year-chip:hover:not(:disabled){background:rgba(255,255,255,.12);}
+  .ps-year-chip:active:not(:disabled){transform:scale(.97);}
+  .ps-year-chip.sel{background:#B02020;border-color:#E5484D;color:#fff;box-shadow:0 0 0 2px rgba(229,72,77,.25);}
+  .ps-year-chip.sel small{color:rgba(255,255,255,.85);}
+  .ps-year-chip:disabled{opacity:.45;cursor:default;}
+  .ps-field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;}
+  .ps-field select{width:100%;background:rgba(255,255,255,.06);border:1px solid var(--border-soft);border-radius:8px;padding:9px 30px 9px 12px;font:inherit;font-size:13px;color:var(--text);}
+  .ps-field select option{color:#171B27;}
+  .ps-cols-btn{width:100%;display:flex;align-items:center;justify-content:space-between;}
   .ps-list{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;}
   .ps-list li{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);min-width:0;padding:5px 0;border-bottom:1px dashed var(--border-soft);}
   .ps-list .ps-n{flex:0 0 auto;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;background:rgba(255,255,255,.1);color:var(--text-dim);}
@@ -1499,6 +1511,7 @@ const ICONS = {
   slides: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20"/><path d="M3 3v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V3"/><path d="M7 21l5-5 5 5"/><path d="M8 12V9"/><path d="M12 12V6"/><path d="M16 12v-2"/></svg>',
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  sheet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
 };
 let _sidebarCollapseRedrawTimer = null;
@@ -3333,10 +3346,13 @@ function monthAbbrev(yyyyMm) {
   const [y, m] = yyyyMm.split('-');
   return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'short' });
 }
-function reportingRange() {
+function reportingRange(forYear) {
   const tracked = getTrackedMonthsWithData();
   const todayMonth = todayMonthKey();
-  const latestTrackedMonth = tracked.length ? tracked[tracked.length - 1] : todayMonth;
+  const trackedInYear = forYear ? tracked.filter(m => m.startsWith(forYear + '-')) : tracked;
+  const latestTrackedMonth = trackedInYear.length ? trackedInYear[trackedInYear.length - 1]
+    : forYear ? (String(forYear) === todayMonth.slice(0, 4) ? todayMonth : `${forYear}-01`)
+    : todayMonth;
   const year = Number(latestTrackedMonth.split('-')[0]);
   const monthsInYearWithData = tracked.filter(m => m.startsWith(year + '-'));
   const latestMonth = monthsInYearWithData.length ? monthsInYearWithData[monthsInYearWithData.length - 1] : latestTrackedMonth;
@@ -3346,6 +3362,12 @@ function reportingRange() {
   const rangeLabelShort = months.length > 1 ? `${monthAbbrev(months[0])}–${monthAbbrev(latestMonth)}` : monthAbbrev(latestMonth);
   const rangeLabel = months.length > 1 ? `${rangeLabelShort} ${year}` : monthLabelLong(latestMonth);
   return { year, months, latestMonth, isPartial, partialCutoffDay, rangeLabelShort, rangeLabel };
+}
+/* Years offered in the export pop-ups: the top-bar toggle years plus any year that has data. */
+function exportYearsList(extraYears = []) {
+  const ys = new Set(['2026', '2027', String(appYear)]);
+  extraYears.forEach(y => { if (/^\d{4}$/.test(String(y))) ys.add(String(y)); });
+  return [...ys].sort();
 }
 function partialMonthCaveat(range) {
   if (!range.isPartial) return '';
@@ -4647,48 +4669,66 @@ const USW_EXPORT_COLUMN_GROUPS = [
 function openUswExportOptionsModal() {
   const baseRows = DATA.failures.filter(f => !f.parentRid);
   const assetsAvailable = [...new Set(baseRows.map(f => f.asset).filter(Boolean))].sort((a, b) => a - b);
-  const yearsAvailable = [...new Set(baseRows.map(f => (monthKey(f.dateReceive) || '').slice(0, 4)).filter(Boolean))].sort();
+  const yearOf = f => (monthKey(f.dateReceive) || '').slice(0, 4);
+  const yearCounts = {};
+  baseRows.forEach(f => { const y = yearOf(f); if (y) yearCounts[y] = (yearCounts[y] || 0) + 1; });
+  const years = exportYearsList(Object.keys(yearCounts));
+  let chosenYear = yearCounts[String(appYear)] ? String(appYear) : 'all';
+  const yearChip = (val, label, n) => `<button type="button" class="ps-year-chip${val === chosenYear ? ' sel' : ''}" role="radio" aria-checked="${val === chosenYear}" data-year="${esc(val)}"${n ? '' : ' disabled title="No reports for this year yet"'}>${esc(label)}<small>${n ? `${n} report${n === 1 ? '' : 's'}` : 'No data yet'}</small></button>`;
   const modal = document.getElementById('modal');
   modal.innerHTML = `
     <div class="modal-head">
-      <h2>Export USW to Excel</h2>
-      <button class="modal-close" id="modalCloseBtn">${ICONS.close}</button>
+      <h2 class="mh-has-icon"><span class="mh-ico">${ICONS.sheet}</span><span class="mh-text">Export to Excel<span class="mh-sub">Unscheduled Reports (USW) · .xlsx</span></span></h2>
+      <button class="modal-close" id="modalCloseBtn" aria-label="Close">${ICONS.close}</button>
     </div>
+    <div class="modal-progress" id="uswExportProgress"></div>
     <div class="modal-body">
-      <div class="form-grid">
-        <div class="field"><label>Asset</label>
-          <select id="uswExportAsset">
-            <option value="all">All assets</option>
-            ${assetsAvailable.map(a => `<option value="${a}">${a}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field"><label>Year</label>
-          <select id="uswExportYear">
-            <option value="all">All years</option>
-            ${yearsAvailable.map(y => `<option value="${y}">${y}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field full">
-          <label>Columns to include</label>
-          <button type="button" class="btn btn-ghost" id="uswExportColsBtn" style="width:100%;justify-content:space-between;display:flex;align-items:center;">
-            <span id="uswExportColsBtnLabel">All columns (${USW_EXPORT_COLUMN_GROUPS.length})</span>
-            <svg width="10" height="6" viewBox="0 0 10 6" style="flex-shrink:0;"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </div>
+      <div class="ps-sec">Year</div>
+      <div class="ps-years" id="uswExportYears" role="radiogroup" aria-label="Year">
+        ${yearChip('all', 'All years', baseRows.length)}
+        ${years.map(y => yearChip(y, y, yearCounts[y] || 0)).join('')}
       </div>
+      <div class="ps-field">
+        <div class="ps-sec" style="margin:0;">Asset</div>
+        <select id="uswExportAsset" aria-label="Asset">
+          <option value="all">All assets</option>
+          ${assetsAvailable.map(a => `<option value="${esc(String(a))}">${esc(String(a))}</option>`).join('')}
+        </select>
+      </div>
+      <div class="ps-field">
+        <div class="ps-sec" style="margin:0;">Columns to include</div>
+        <button type="button" class="btn btn-ghost ps-cols-btn" id="uswExportColsBtn">
+          <span id="uswExportColsBtnLabel">All columns (${USW_EXPORT_COLUMN_GROUPS.length})</span>
+          <svg width="10" height="6" viewBox="0 0 10 6" style="flex-shrink:0;"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="ig-chips" id="uswExportSummary" style="justify-content:flex-start;"></div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="modalCancelBtn">Cancel</button>
-      <button class="btn btn-primary" id="uswExportConfirmBtn">${ICONS.check}Export</button>
+      <button class="btn btn-primary" id="uswExportConfirmBtn"><span class="btn-icon">${ICONS.download}</span><span class="btn-label">Export to Excel</span></button>
     </div>
   `;
   document.getElementById('modalBackdrop').classList.add('open');
   document.getElementById('modalBackdrop').scrollTop = 0;
   let selectedCols = new Set(USW_EXPORT_COLUMN_GROUPS.map(g => g.key));
+  const matchingCount = () => {
+    const asset = document.getElementById('uswExportAsset').value;
+    return baseRows.filter(f => (chosenYear === 'all' || yearOf(f) === chosenYear) && (asset === 'all' || String(f.asset) === String(asset))).length;
+  };
+  function updateSummary() {
+    const el = document.getElementById('uswExportSummary');
+    if (!el) return;
+    const n = matchingCount(), c = selectedCols.size;
+    el.innerHTML = `<span class="ig-chip"><span class="dot"${n ? '' : ' style="background:#E5484D;"'}></span><b>${n}</b> report${n === 1 ? '' : 's'}</span><span class="ig-chip"><b>${c}</b> column${c === 1 ? '' : 's'}</span><span class="ig-chip">${chosenYear === 'all' ? 'All years' : esc(chosenYear)}</span>`;
+    const btn = document.getElementById('uswExportConfirmBtn');
+    if (btn && !btn.classList.contains('is-busy')) btn.disabled = !n || !c;
+  }
   function updateColsBtnLabel() {
     const total = USW_EXPORT_COLUMN_GROUPS.length;
     document.getElementById('uswExportColsBtnLabel').textContent =
       selectedCols.size === total ? `All columns (${total})` : `${selectedCols.size} of ${total} columns`;
+    updateSummary();
   }
   function closeColsPanel() {
     const panel = document.getElementById('uswExportColsPanel');
@@ -4748,14 +4788,38 @@ function openUswExportOptionsModal() {
   });
   document.getElementById('modalCloseBtn').addEventListener('click', () => { closeColsPanel(); closeModal(); });
   document.getElementById('modalCancelBtn').addEventListener('click', () => { closeColsPanel(); closeModal(); });
-  document.getElementById('uswExportConfirmBtn').addEventListener('click', () => {
+  document.getElementById('uswExportYears').addEventListener('click', e => {
+    const chip = e.target.closest('.ps-year-chip');
+    if (!chip || chip.disabled) return;
+    chosenYear = chip.dataset.year;
+    document.querySelectorAll('#uswExportYears .ps-year-chip').forEach(c => {
+      const on = c === chip; c.classList.toggle('sel', on); c.setAttribute('aria-checked', String(on));
+    });
+    updateSummary();
+  });
+  document.getElementById('uswExportAsset').addEventListener('change', updateSummary);
+  updateSummary();
+  document.getElementById('uswExportConfirmBtn').addEventListener('click', async () => {
     const asset = document.getElementById('uswExportAsset').value;
-    const year = document.getElementById('uswExportYear').value;
+    const year = chosenYear;
     const columnKeys = Array.from(selectedCols);
     if (!columnKeys.length) { toast('Select at least one column', true); return; }
     closeColsPanel();
-    closeModal();
-    exportUswToExcel({ asset, year, columnKeys });
+    const btn = document.getElementById('uswExportConfirmBtn');
+    const originalHtml = btn.innerHTML;
+    const setBusy = on => {
+      const prog = document.getElementById('uswExportProgress');
+      if (prog) prog.classList.toggle('on', on);
+      document.querySelectorAll('#modalCancelBtn, #uswExportAsset, #uswExportColsBtn, #uswExportYears .ps-year-chip:not([title])').forEach(el => { el.disabled = on; });
+      btn.classList.toggle('is-busy', on);
+      if (on) { btn.disabled = true; btn.querySelector('.btn-label').textContent = 'Preparing file…'; }
+      else { btn.innerHTML = originalHtml; updateSummary(); }
+    };
+    setBusy(true);
+    const ok = await exportUswToExcel({ asset, year, columnKeys });
+    if (!document.body.contains(btn)) return; // pop-up was replaced meanwhile
+    setBusy(false);
+    if (ok) closeModal();
   });
 }
 async function exportUswToExcel({ asset = 'all', year = 'all', columnKeys = USW_EXPORT_COLUMN_GROUPS.map(g => g.key) } = {}) {
@@ -4776,10 +4840,12 @@ async function exportUswToExcel({ asset = 'all', year = 'all', columnKeys = USW_
       ws.addRow(cols.map(c => c.value(f)));
     });
     ws.columns.forEach((col, i) => { col.width = headers[i] === 'Asset' ? 10 : (headers[i] === 'Remark' || headers[i] === 'Report' ? 28 : 16); });
-    await downloadWorkbook(wb, 'USW_Unscheduled_Reports.xlsx');
+    await downloadWorkbook(wb, `USW_Unscheduled_Reports${year !== 'all' ? '_' + year : ''}${asset !== 'all' ? '_' + asset : ''}.xlsx`);
+    return true;
   } catch (e) {
     console.error('USW export failed', e);
     toast('Export failed — check your connection and try again', true);
+    return false;
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = originalLabel; }
   }
@@ -9345,37 +9411,65 @@ const PERF_SLIDE_LIST = [
   ['Unscheduled Reports', true], ['Sub-system Failures', false], ['4M Root Cause', false], ['Failure Analysis', false], ['Summary & Next Steps', false],
 ];
 function openPerformanceSlidesModal() {
-  const modalRange = reportingRange();
-  const caveat = partialMonthCaveat(modalRange);
+  const tracked = getTrackedMonthsWithData();
+  const yearHasData = y => tracked.some(m => m.startsWith(y + '-'));
+  const years = exportYearsList(tracked.map(m => m.slice(0, 4)));
+  const yearsWithData = years.filter(yearHasData);
+  let chosenYear = yearHasData(String(appYear)) ? String(appYear) : (yearsWithData[yearsWithData.length - 1] || String(reportingRange().year));
+  let modalRange = reportingRange(chosenYear);
   let chosenMonth = modalRange.latestMonth;
   const modal = document.getElementById('modal');
+  const monthsHtml = () => modalRange.months.map(m => `<button type="button" class="ps-month-chip${m === chosenMonth ? ' sel' : ''}" role="radio" aria-checked="${m === chosenMonth}" data-month="${esc(m)}" title="${esc(monthLabelLong(m))}">${esc(monthAbbrev(m))}${m === modalRange.latestMonth ? '<span class="ps-latest">Latest</span>' : ''}</button>`).join('');
+  const listHtml = () => PERF_SLIDE_LIST.map(([t, usesMonth], i) => `<li><span class="ps-n">${i + 1}</span><span class="ps-t">${esc(t)}</span>${i === 0 ? `<span class="ps-pill">${esc(String(modalRange.year))}</span>` : `<span class="ps-pill${usesMonth ? ' m' : ''}">${usesMonth ? esc(monthAbbrev(chosenMonth)) : esc(modalRange.rangeLabelShort)}</span>`}</li>`).join('');
+  const caveatHtml = () => { const c = partialMonthCaveat(modalRange); return c ? `⚠ ${esc(c)}` : ''; };
   modal.innerHTML = `
     <div class="modal-head">
-      <h2 class="mh-has-icon"><span class="mh-ico">${ICONS.slides}</span><span class="mh-text">Convert to Slide<span class="mh-sub">PowerPoint · ${PERF_SLIDE_LIST.length} slides · 16:9 · ${esc(modalRange.rangeLabel)}</span></span></h2>
+      <h2 class="mh-has-icon"><span class="mh-ico">${ICONS.slides}</span><span class="mh-text">Convert to Slide<span class="mh-sub" id="perfSlideSub"></span></span></h2>
       <button class="modal-close" id="modalCloseBtn" aria-label="Close">${ICONS.close}</button>
     </div>
     <div class="modal-progress" id="perfSlideProgress"></div>
     <div class="modal-body">
-      <div class="ps-sec">Report month</div>
-      <p class="ps-hint">Used for the slides marked with a month below. Every other slide covers the full ${esc(modalRange.rangeLabel)} range.</p>
-      <div class="ps-months" id="perfSlideMonths" role="radiogroup" aria-label="Report month">
-        ${modalRange.months.map(m => `<button type="button" class="ps-month-chip${m === chosenMonth ? ' sel' : ''}" role="radio" aria-checked="${m === chosenMonth}" data-month="${esc(m)}" title="${esc(monthLabelLong(m))}">${esc(monthAbbrev(m))}${m === modalRange.latestMonth ? '<span class="ps-latest">Latest</span>' : ''}</button>`).join('')}
+      <div class="ps-sec">Year</div>
+      <div class="ps-years" id="perfSlideYears" role="radiogroup" aria-label="Year">
+        ${years.map(y => { const has = yearHasData(y); const n = tracked.filter(m => m.startsWith(y + '-')).length;
+          return `<button type="button" class="ps-year-chip${y === chosenYear ? ' sel' : ''}" role="radio" aria-checked="${y === chosenYear}" data-year="${esc(y)}"${has ? '' : ' disabled title="No Daily Status data for this year yet"'}>${esc(y)}<small>${has ? `${n} month${n === 1 ? '' : 's'}` : 'No data yet'}</small></button>`; }).join('')}
       </div>
-      ${caveat ? `<div class="ps-warn">⚠ ${esc(caveat)}</div>` : ''}
+      <div class="ps-sec">Report month</div>
+      <p class="ps-hint" id="perfSlideHint"></p>
+      <div class="ps-months" id="perfSlideMonths" role="radiogroup" aria-label="Report month"></div>
+      <div class="ps-warn" id="perfSlideWarn"></div>
       <div class="ps-sec" style="margin-top:16px;">What's inside</div>
-      <ol class="ps-list" id="perfSlideList">
-        ${PERF_SLIDE_LIST.map(([t, usesMonth], i) => `<li><span class="ps-n">${i + 1}</span><span class="ps-t">${esc(t)}</span>${i === 0 ? '' : `<span class="ps-pill${usesMonth ? ' m' : ''}">${usesMonth ? esc(monthAbbrev(chosenMonth)) : esc(modalRange.rangeLabelShort)}</span>`}</li>`).join('')}
-      </ol>
+      <ol class="ps-list" id="perfSlideList"></ol>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="modalCancelBtn">Cancel</button>
       <button class="btn btn-primary" id="exportSlidesBtn"><span class="btn-icon">${ICONS.download}</span><span class="btn-label">Export to PowerPoint</span></button>
     </div>
   `;
+  const paint = () => {
+    document.getElementById('perfSlideSub').textContent = `PowerPoint · ${PERF_SLIDE_LIST.length} slides · 16:9 · ${modalRange.rangeLabel}`;
+    document.getElementById('perfSlideHint').textContent = `Used for the slides marked with a month below. Every other slide covers the full ${modalRange.rangeLabel} range.`;
+    document.getElementById('perfSlideMonths').innerHTML = monthsHtml();
+    const warn = document.getElementById('perfSlideWarn');
+    warn.innerHTML = caveatHtml(); warn.hidden = !warn.innerHTML;
+    document.getElementById('perfSlideList').innerHTML = listHtml();
+  };
+  paint();
   document.getElementById('modalBackdrop').classList.add('open');
   document.getElementById('modalBackdrop').scrollTop = 0;
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+  document.getElementById('perfSlideYears').addEventListener('click', e => {
+    const chip = e.target.closest('.ps-year-chip');
+    if (!chip || chip.disabled || chip.dataset.year === chosenYear) return;
+    chosenYear = chip.dataset.year;
+    modalRange = reportingRange(chosenYear);
+    chosenMonth = modalRange.latestMonth;
+    document.querySelectorAll('#perfSlideYears .ps-year-chip').forEach(c => {
+      const on = c === chip; c.classList.toggle('sel', on); c.setAttribute('aria-checked', String(on));
+    });
+    paint();
+  });
   document.getElementById('perfSlideMonths').addEventListener('click', e => {
     const chip = e.target.closest('.ps-month-chip');
     if (!chip || chip.disabled) return;
@@ -9385,15 +9479,15 @@ function openPerformanceSlidesModal() {
     });
     document.querySelectorAll('#perfSlideList .ps-pill.m').forEach(p => { p.textContent = monthAbbrev(chosenMonth); });
   });
-  document.getElementById('exportSlidesBtn').addEventListener('click', () => exportPerformanceSlides(chosenMonth));
+  document.getElementById('exportSlidesBtn').addEventListener('click', () => exportPerformanceSlides(chosenMonth, chosenYear));
 }
-async function exportPerformanceSlides(selectedMonth) {
+async function exportPerformanceSlides(selectedMonth, selectedYear) {
   const btn = document.getElementById('exportSlidesBtn');
   const originalLabel = btn ? btn.innerHTML : '';
   const setBusy = on => {
     const prog = document.getElementById('perfSlideProgress');
     if (prog) prog.classList.toggle('on', on);
-    document.querySelectorAll('#modalCancelBtn, #perfSlideMonths .ps-month-chip').forEach(el => { el.disabled = on; });
+    document.querySelectorAll('#modalCancelBtn, #perfSlideMonths .ps-month-chip, #perfSlideYears .ps-year-chip:not([title])').forEach(el => { el.disabled = on; });
     if (!btn) return;
     btn.disabled = on; btn.classList.toggle('is-busy', on);
     if (on) { const l = btn.querySelector('.btn-label'); if (l) l.textContent = 'Preparing deck…'; else btn.textContent = 'Preparing deck…'; }
@@ -9489,10 +9583,10 @@ async function exportPerformanceSlides(selectedMonth) {
       slide.addText(detail, { x: x + 0.2, y: y + 1.08, w: w - 0.4, h: h - 1.2, fontSize: 10.5, color: LOKO_LIGHT.muted, fontFace: 'Arial', isTextBox: true, margin: 0 });
     }
 
-    const range = reportingRange();
+    const range = reportingRange(selectedYear);
     if (!selectedMonth || !range.months.includes(selectedMonth)) selectedMonth = range.latestMonth;
     const caveat = partialMonthCaveat(range);
-    const countable = countableFailures();
+    const countable = countableFailures().filter(f => (monthKey(f.dateReceive) || '').startsWith(range.year + '-'));
     const totalFailuresAll = countable.length;
     const overdue = DATA.peSchedule.filter(r => r.status === 'OVERDUE').length;
     const totalActiveFleet = DATA.peSchedule.filter(r => r.status !== 'INACTIVE').length;
@@ -9762,7 +9856,7 @@ async function exportPerformanceSlides(selectedMonth) {
       ], { x: 6.6, y: 1.55, w: 6.2, colW: [2.8, 3.4], fontSize: 10.5 });
     }
 
-    await pptx.writeFile({ fileName: 'LOKO-Performance-Slideshow.pptx' });
+    await pptx.writeFile({ fileName: `LOKO-Performance-Slideshow-${range.year}.pptx` });
     toast('Exported performance slideshow.');
     closeModal();
   } catch (err) {
